@@ -59,6 +59,7 @@ function initTags() {
     sessionLanguageButtons.forEach(btn => {
       const isActive = activeSet.has(btn.dataset.lang);
       btn.classList.toggle('active', isActive);
+      btn.setAttribute('aria-pressed', String(isActive));
     });
   }
 
@@ -132,6 +133,7 @@ function initTags() {
 
   document.addEventListener('video-tagger:session-cleared', () => {
     tagInProgress = null;
+    updateMarkStatus();
     setSessionLanguages([], { markDirty: false });
     pendingTagsFromModal = [];
     pendingTags = [];
@@ -152,7 +154,6 @@ function initTags() {
       window.ytPlayer.seekTo(time, true);
     } else if (video) {
       video.currentTime = time;
-      video.focus();
     }
   }
 
@@ -185,6 +186,13 @@ function initTags() {
 
   
   let editingTagIndex = null;
+  let returnToRow = null;
+
+  function restoreRowFocus(selector) {
+    const row = returnToRow == null ? null : tagListBody.rows[returnToRow];
+    row?.querySelector(selector)?.focus({ preventScroll: true });
+    returnToRow = null;
+  }
 
   // Remarks Modal
   function openRemarksModal(index) {
@@ -199,6 +207,7 @@ function initTags() {
   function closeRemarksModal() {
     if (remarksModal) remarksModal.hidden = true;
     editingTagIndex = null;
+    restoreRowFocus('.bench-remarks');
   }
 
   if (remarksSaveBtn) {
@@ -229,7 +238,10 @@ function initTags() {
     const showModal = () => {
       populateTagLabelOptions(index);
       populateExistingTags(index);
-      if (tagLabelModal) tagLabelModal.hidden = false;
+      if (tagLabelModal) {
+        tagLabelModal.hidden = false;
+        tagLabelModal.querySelector('button')?.focus();
+      }
     };
 
     if (PRESET_TAGS_CACHE.length === 0) {
@@ -296,6 +308,7 @@ function initTags() {
   function closeTagLabelModal() {
     if (tagLabelModal) tagLabelModal.hidden = true;
     editingTagIndex = null;
+    restoreRowFocus('.bench-tag-label');
   }
 
   if (tagLabelSaveBtn) {
@@ -328,81 +341,83 @@ function initTags() {
   }
 
   function renderTagList() {
-    tagListBody.innerHTML = '';
+    tagListBody.replaceChildren();
     const sortedTags = [...window._timelineTags].sort((a, b) => a.start - b.start);
+    const count = document.getElementById('bench-tag-count');
+    const empty = document.getElementById('bench-tag-empty');
+    if (count) count.textContent = sortedTags.length + (sortedTags.length === 1 ? ' interval' : ' intervals');
+    if (empty) empty.hidden = sortedTags.length > 0;
+    document.getElementById('bench-summary')?.toggleAttribute('hidden', !sortedTags.length);
+    tagListBody.closest('table')?.toggleAttribute('hidden', !sortedTags.length);
+
+    function rowButton(text, name, action, className) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = text;
+      btn.setAttribute('aria-label', name);
+      if (className) btn.className = className;
+      btn.addEventListener('click', action);
+      return btn;
+    }
 
     sortedTags.forEach((tag, index) => {
       const row = document.createElement('tr');
+      const timeCell = row.insertCell();
+      const times = document.createElement('div');
+      times.className = 'bench-times';
+      for (const point of ['start', 'end']) {
+        const stamp = formatTime(tag[point], true);
+        const displayStamp = stamp.startsWith('00:') ? stamp.slice(3) : stamp;
+        times.append(rowButton(displayStamp, 'Seek to ' + point + ' of interval ' + (index + 1) + ': ' + stamp, () => seekPlayer(tag[point])));
+      }
+      timeCell.append(times);
 
-      const startCell = document.createElement('td');
-      startCell.textContent = formatTime(tag.start, true);
-      startCell.style.cursor = 'pointer';
-      startCell.addEventListener('click', () => seekPlayer(tag.start));
-      row.appendChild(startCell);
+      const detailCell = row.insertCell();
+      const details = document.createElement('div');
+      details.className = 'bench-tag-details';
+      const labels = (Array.isArray(tag.label) ? tag.label : [tag.label]).filter(label => label && label !== '9999');
+      const labelText = labels.join(', ') || 'No labels';
+      const editTag = rowButton(labelText, 'Edit tags for interval ' + (index + 1) + ': ' + labelText,
+        () => { returnToRow = index; openTagLabelModal(window._timelineTags.indexOf(tag)); }, 'bench-tag-label');
+      const languages = document.createElement('small');
+      languages.textContent = tag.languages?.join(', ') || 'No languages';
+      const remarks = typeof tag.remarks === 'string' ? tag.remarks.trim() : '';
+      const editRemarks = rowButton(remarks || 'Add remarks', 'Edit remarks for interval ' + (index + 1) + (remarks ? ': ' + remarks : ''),
+        () => { returnToRow = index; openRemarksModal(window._timelineTags.indexOf(tag)); }, 'bench-remarks');
+      details.append(editTag, languages, editRemarks);
+      detailCell.append(details);
 
-      const endCell = document.createElement('td');
-      endCell.textContent = formatTime(tag.end, true);
-      endCell.style.cursor = 'pointer';
-      endCell.addEventListener('click', () => seekPlayer(tag.end));
-      row.appendChild(endCell);
-
-      const tagCell = document.createElement('td');
-      tagCell.className = 'tag-cell clickable';
-      tagCell.style.cursor = 'pointer';
-      tagCell.title = 'Click to edit tags';
-      
-      // Handle array of labels or single label
-      const labels = Array.isArray(tag.label) ? tag.label.filter(l => l && l !== '9999') : (tag.label && tag.label !== '9999' ? [tag.label] : []);
-      
-      // Show count instead of individual chips
-      const countText = labels.length === 0 ? 'No tags' : `Edit Tags (${labels.length})`;
-      tagCell.textContent = countText;
-      tagCell.style.color = 'var(--primary)';
-      tagCell.style.fontWeight = '500';
-      
-      tagCell.addEventListener('click', () => openTagLabelModal(window._timelineTags.indexOf(tag)));
-      row.appendChild(tagCell);
-
-      const remarksCell = document.createElement('td');
-      remarksCell.className = 'remarks-cell clickable';
-      remarksCell.style.cursor = 'pointer';
-      remarksCell.title = 'Click to edit remarks';
-      
-      // Show "None" if no remarks, "Edit" if remarks exist
-      const hasRemarks = tag.remarks && tag.remarks.trim().length > 0;
-      remarksCell.textContent = hasRemarks ? 'Edit' : 'None';
-      remarksCell.style.color = 'var(--primary)';
-      remarksCell.style.fontWeight = '500';
-      
-      remarksCell.addEventListener('click', () => openRemarksModal(window._timelineTags.indexOf(tag)));
-      row.appendChild(remarksCell);
-
-      const actionsCell = document.createElement('td');
-      const deleteBtn = document.createElement('button');
-      deleteBtn.className = 'tag-delete-btn';
-      deleteBtn.textContent = '🗑️';
-      deleteBtn.title = 'Delete tag';
-      deleteBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        
-        // Confirmation prompt before deletion
-        const confirmed = confirm('Are you sure you want to delete this tag?');
-        if (!confirmed) return;
-        
-        const idx = window._timelineTags.findIndex(t => t === tag);
-        if (idx !== -1) {
-          window._timelineTags.splice(idx, 1);
-          renderTagList();
-          window.updateTimelineMarkers(window._timelineTags);
-          window.updateTagSummary();
-          window.markDirty();
-        }
-      });
-      actionsCell.appendChild(deleteBtn);
-      row.appendChild(actionsCell);
-
-      tagListBody.appendChild(row);
+      const deleteBtn = rowButton('', 'Delete interval ' + (index + 1), () => {
+        if (!confirm('Are you sure you want to delete this tag?')) return;
+        const position = window._timelineTags.indexOf(tag);
+        if (position === -1) return;
+        window._timelineTags.splice(position, 1);
+        renderTagList();
+        window.updateTimelineMarkers(window._timelineTags);
+        window.updateTagSummary();
+        window.markDirty();
+        (tagListBody.rows[Math.min(index, tagListBody.rows.length - 1)]?.querySelector('.tag-delete-btn') || startTagBtn).focus();
+      }, 'tag-delete-btn');
+      const ns = 'http://www.w3.org/2000/svg';
+      const icon = document.createElementNS(ns, 'svg');
+      icon.setAttribute('class', 'bench-icon');
+      icon.setAttribute('aria-hidden', 'true');
+      const use = document.createElementNS(ns, 'use');
+      use.setAttribute('href', '#bench-trash');
+      icon.append(use);
+      deleteBtn.append(icon);
+      row.insertCell().append(deleteBtn);
+      tagListBody.append(row);
     });
+  }
+
+  function updateMarkStatus() {
+    const status = document.getElementById('bench-mark-status');
+    if (!status) return;
+    status.toggleAttribute('data-pending', Boolean(tagInProgress));
+    status.textContent = tagInProgress
+      ? 'Start marked at ' + formatTime(tagInProgress.start, true) + '. Seek forward, then mark end.'
+      : 'Seek to the beginning, then mark start.';
   }
 
   window.renderTagList = renderTagList;
@@ -426,11 +441,13 @@ function initTags() {
     const isReady = (video && video.duration) || window.ytPlayer;
     if (!isReady) return;
 
+    const moveFocus = document.activeElement === startTagBtn;
     tagInProgress = { start: currentTime };
+    updateMarkStatus();
     startTagBtn.disabled = true;
     endTagBtn.disabled = false;
     if (remarksInput) remarksInput.disabled = true;
-    startTagBtn.textContent = 'Tagging...';
+    if (moveFocus) endTagBtn.focus({ preventScroll: true });
     if (typeof window.showStartDotOnTimeline === 'function') {
       window.showStartDotOnTimeline(tagInProgress.start);
     }
@@ -439,6 +456,7 @@ function initTags() {
   endTagBtn.addEventListener('click', () => {
     if (!tagInProgress) return;
     const currentTime = getCurrentTime();
+    const moveFocus = document.activeElement === endTagBtn;
 
     // Use tags from modal (array) or default to '9999'
     let label = pendingTagsFromModal.length > 0 ? pendingTagsFromModal : ['9999'];
@@ -450,10 +468,11 @@ function initTags() {
       console.warn('[tag] End time is before start time. Ignoring tag.');
       alert('Error: End time cannot be before start time.');
       tagInProgress = null;
+      updateMarkStatus();
       startTagBtn.disabled = false;
       endTagBtn.disabled = true;
       if (remarksInput) remarksInput.disabled = false;
-      startTagBtn.textContent = 'Mark Start';
+      if (moveFocus) startTagBtn.focus({ preventScroll: true });
       if (typeof window.removeStartDotFromTimeline === 'function') {
         window.removeStartDotFromTimeline();
       }
@@ -462,6 +481,7 @@ function initTags() {
 
     window._timelineTags.push({ start: tagInProgress.start, end, label, languages: sessionLangs, remarks });
     tagInProgress = null;
+    updateMarkStatus();
     // Note: Keep pendingTags so user can reuse them for next interval
     startTagBtn.disabled = false;
     endTagBtn.disabled = true;
@@ -469,7 +489,7 @@ function initTags() {
       remarksInput.value = '';
       remarksInput.disabled = false;
     }
-    startTagBtn.textContent = 'Mark Start';
+    if (moveFocus) startTagBtn.focus({ preventScroll: true });
     renderTagList();
     window.updateTimelineMarkers(window._timelineTags);
     window.updateTagSummary();

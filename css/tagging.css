@@ -22,7 +22,7 @@
 
 @media (max-width: 1023px) {
   .tagging-grid {
-    grid-template-columns: 1fr !important;
+    grid-template-columns: minmax(0, 1fr) !important;
   }
   .grid-divider {
     display: none;
@@ -36,6 +36,7 @@
   gap: 24px;
   padding: 24px;
   overflow-y: auto;
+  min-width: 0;
 }
 
 .right-column {
@@ -146,10 +147,25 @@ body.dark-theme .right-column {
 }
 
 /* Playback Controls */
-.playback-controls {
+.playback-controls,
+.playback-position {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
+}
+
+.playback-controls {
+  flex-wrap: wrap;
+}
+
+.playback-position {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.time-display {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .play-btn {
@@ -182,21 +198,43 @@ body.dark-theme .play-btn:hover {
 
 .progress-container {
   flex: 1;
+  min-width: 0;
 }
 
-.progress-bar {
-  -webkit-appearance: none;
+.playback-controls :is(.progress-bar, .volume-bar) {
   appearance: none;
+  display: block;
   width: 100%;
-  height: 8px;
-  border-radius: 9999px;
-  background: var(--neutral-200);
-  outline: none;
+  height: 24px;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
   cursor: pointer;
+  --track-height: 8px;
+  --track-color: var(--neutral-300);
 }
 
-body.dark-theme .progress-bar {
-  background: var(--neutral-700);
+body.dark-theme :is(.progress-bar, .volume-bar) {
+  --track-color: var(--neutral-600);
+}
+
+:is(.progress-bar, .volume-bar)::-webkit-slider-runnable-track {
+  height: var(--track-height);
+  background-color: var(--track-color);
+  border-radius: 999px;
+}
+
+:is(.progress-bar, .volume-bar)::-moz-range-track {
+  height: var(--track-height);
+  background-color: var(--track-color);
+  border-radius: 999px;
+}
+
+@media (pointer: coarse) {
+  .playback-controls :is(.progress-bar, .volume-bar) {
+    height: 44px;
+  }
 }
 
 .progress-bar::-webkit-slider-thumb {
@@ -226,19 +264,9 @@ body.dark-theme .progress-bar {
   flex-shrink: 0;
 }
 
-.volume-bar {
-  -webkit-appearance: none;
-  appearance: none;
+.volume-control .volume-bar {
   width: 96px;
-  height: 4px;
-  border-radius: 9999px;
-  background: var(--neutral-200);
-  outline: none;
-  cursor: pointer;
-}
-
-body.dark-theme .volume-bar {
-  background: var(--neutral-700);
+  --track-height: 4px;
 }
 
 .volume-bar::-webkit-slider-thumb {
@@ -246,6 +274,7 @@ body.dark-theme .volume-bar {
   appearance: none;
   width: 12px;
   height: 12px;
+  margin-top: -4px;
   border-radius: 50%;
   background: var(--primary);
   cursor: pointer;
@@ -339,6 +368,7 @@ body.dark-theme .form-input::placeholder {
 
 .form-textarea {
   width: 100%;
+  box-sizing: border-box;
   padding: 8px 12px;
   border-radius: 6px;
   border: 1px solid var(--neutral-300);

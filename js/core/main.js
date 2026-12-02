@@ -110,7 +110,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const gridDivider = document.getElementById('grid-divider');
 
   if (taggingGrid && gridDivider) {
-    let leftPercent = 50;
+    let leftPercent = 53;
     const MIN_PERCENT = 30;
     const MAX_PERCENT = 70;
 
@@ -120,16 +120,20 @@ document.addEventListener('DOMContentLoaded', () => {
       leftPercent = clamp(percent);
       const rightPercent = 100 - leftPercent;
       taggingGrid.style.setProperty('--left-col', `${leftPercent}%`);
-      taggingGrid.style.setProperty('--right-col', `${rightPercent}%`);
-      gridDivider.style.left = `${leftPercent}%`;
+      taggingGrid.style.setProperty('--left-fr', `${leftPercent}fr`);
+      taggingGrid.style.setProperty('--right-fr', `${rightPercent}fr`);
+      taggingGrid.style.setProperty('--divider-offset', `${leftPercent / 5}px`);
+      gridDivider.setAttribute('aria-valuenow', leftPercent.toFixed(1).replace(/\.0$/, ''));
     };
 
     applyLayout(leftPercent);
 
     const updateFromPointer = (clientX) => {
       const rect = taggingGrid.getBoundingClientRect();
-      if (rect.width === 0) return;
-      const percent = ((clientX - rect.left) / rect.width) * 100;
+      const gap = parseFloat(getComputedStyle(taggingGrid).columnGap) || 0;
+      const available = rect.width - gap;
+      if (available <= 0) return;
+      const percent = ((clientX - rect.left - gap / 2) / available) * 100;
       applyLayout(percent);
     };
 
@@ -161,8 +165,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     gridDivider.addEventListener('keydown', (event) => {
       const { key } = event;
-      if (key !== 'ArrowLeft' && key !== 'ArrowRight') return;
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(key)) return;
       event.preventDefault();
+      if (key === 'Home' || key === 'End') {
+        applyLayout(key === 'Home' ? MIN_PERCENT : MAX_PERCENT);
+        return;
+      }
       const step = event.shiftKey ? 5 : 2;
       const delta = key === 'ArrowLeft' ? -step : step;
       applyLayout(leftPercent + delta);
@@ -185,6 +193,8 @@ document.addEventListener('DOMContentLoaded', () => {
     audioModeToggleBtn.textContent = isAudio ? 'Switch to Video Mode' : 'Switch to Audio Mode';
     audioModeToggleBtn.setAttribute('aria-pressed', String(isAudio));
     audioModeToggleBtn.setAttribute('aria-label', isAudio ? 'Switch to video mode' : 'Switch to audio mode');
+    const modeLabel = document.getElementById('bench-mode');
+    if (modeLabel) modeLabel.textContent = isAudio ? 'Audio only' : 'Video';
   };
   updateAudioModeToggle();
   window.updateAudioModeToggle = updateAudioModeToggle;
@@ -269,7 +279,7 @@ document.addEventListener('DOMContentLoaded', () => {
       elements.html5Wrapper.hidden = false;
     }
     if (typeof document !== 'undefined' && document.body) {
-      document.body.classList.remove('youtube-mode', 'player-active');
+      document.body.classList.remove('youtube-mode', 'player-active', 'local-media-active');
     }
 
     if (elements.audioToggleBtn) {
@@ -408,6 +418,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       if (localVideoInput) {
         localVideoInput.value = '';
+        document.getElementById('local-media-error')?.replaceChildren();
       }
       if (noVideoMsg) {
         noVideoMsg.style.display = '';

@@ -66,14 +66,17 @@ function initShortcuts() {
       }
     } else if (video) {
       // HTML5 video
-      if (video.paused) video.play();
+      if (video.paused) video.play().catch(() => {});
       else video.pause();
     }
   }
 
-  // Use window and capture phase to catch events before native controls
-  window.addEventListener('keydown', (e) => {
-    if (isEditingTagOrInput()) return;
+  // Let focused widgets handle their own keys before global shortcuts.
+  document.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented || e.isComposing || isEditingTagOrInput()) return;
+    if (!document.body.classList.contains('player-active') || document.querySelector('.modal:not([hidden])')) return;
+    if (e.key === ' ' && e.target.closest?.('button, a[href], [role=button], summary')) return;
+    if (e.metaKey || ((e.ctrlKey || e.altKey) && !['ArrowLeft', 'ArrowRight'].includes(e.key))) return;
     const startTagBtn = document.getElementById('start-tag-btn');
     const endTagBtn = document.getElementById('end-tag-btn');
     
@@ -122,7 +125,7 @@ function initShortcuts() {
         showShortcutTooltip('You need to mark a start tag before marking an end tag.');
       }
     }
-  }, true); // capture phase
+  });
 }
 
 // Export for main.js to call

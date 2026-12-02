@@ -274,6 +274,17 @@ body.dark-theme .file-input-wrapper input[type="file"]::file-selector-button:hov
   background: rgba(17,115,212,0.3);
 }
 
+.local-media-error {
+  margin: 0.5rem 0 0;
+  color: #a32020;
+  font-size: 0.875rem;
+}
+
+body.dark-theme .local-media-error { color: #fca5a5; }
+.local-media-error:empty { margin: 0; }
+
+html { scroll-padding-top: 72px; }
+
 .hero-divider-row {
   display: flex;
   align-items: center;
