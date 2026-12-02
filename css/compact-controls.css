@@ -3,7 +3,7 @@
 .compact-controls-row {
   --compact-control-height: 40px;
   display: grid;
-  grid-template-columns: minmax(180px, 1fr) minmax(140px, 1fr) minmax(220px, 1.2fr) auto;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   column-gap: 16px;
   row-gap: 8px;
   align-items: end;
@@ -90,7 +90,7 @@
 .compact-pills {
   display: flex;
   gap: 8px;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: stretch;
 }
 
@@ -134,28 +134,63 @@ body.dark-theme .compact-input:focus {
   box-shadow: 0 0 0 3px rgba(17, 115, 212, 0.2);
 }
 
-/* Responsive adjustments */
-@media (max-width: 1200px) {
+/* The panel can narrow independently of the window when resized. */
+#player-panel {
+  container: player-panel / inline-size;
+}
+
+@container player-panel (max-width: 680px) {
   .compact-controls-row {
-    gap: 12px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 12px;
   }
-  
-  .compact-field:nth-child(3) {
+
+  .playback-position {
     flex-basis: 100%;
   }
 }
 
-@media (max-width: 768px) {
+@container player-panel (max-width: 420px) {
   .compact-controls-row {
-    flex-direction: column;
-    align-items: stretch;
+    grid-template-columns: minmax(0, 1fr);
   }
-  
-  .compact-field {
-    width: 100%;
+
+  .playback-controls .playback-speed-control {
+    margin-inline-start: 0;
   }
-  
-  .compact-add-tag {
-    align-self: stretch;
+}
+
+/* The controls use shared focus colors and override mouse-only focus styles. */
+:is(#video-layout, .app-header, #video-hero) :is(button, input, textarea, [role="separator"]):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+[data-theme="dark"] :is(#video-layout, .app-header, #video-hero) :is(button, input, textarea, [role="separator"]):focus-visible {
+  outline-color: var(--button-bg);
+}
+
+@media (max-width: 600px) {
+  .app-header-inner {
+    padding-inline: 12px;
+    gap: 8px;
   }
+
+  .app-brand, .app-actions {
+    gap: 4px;
+  }
+
+  .app-header .icon-btn {
+    padding-inline: 5px;
+  }
+
+  .app-header .brand-icon {
+    font-size: 1.25rem;
+  }
+
+  #video-section #video-layout .left-column,
+  #video-section #video-layout .right-column {
+    padding-inline: 12px;
+  }
+
 }

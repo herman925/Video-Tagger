@@ -135,7 +135,7 @@
       const iconSpan = audioToggleBtn.querySelector('.material-symbols-outlined');
       if (iconSpan) {
         iconSpan.textContent = 'play_arrow';
-      } else {
+      } else if (!audioToggleBtn.querySelector('svg')) {
         audioToggleBtn.textContent = 'Play';
       }
       audioToggleBtn.setAttribute('aria-label', 'Play audio');
@@ -205,12 +205,16 @@
     const iconSpan = audioToggleBtn.querySelector('.material-symbols-outlined');
     if (iconSpan) {
       iconSpan.textContent = isPlaying ? 'pause' : 'play_arrow';
-    } else {
+    } else if (!audioToggleBtn.querySelector('svg')) {
       audioToggleBtn.textContent = isPlaying ? 'Pause' : 'Play';
     }
     audioToggleBtn.setAttribute('aria-label', isPlaying ? 'Pause audio' : 'Play audio');
 
-    audioStatus.textContent = `${formatMediaTime(current)} / ${formatMediaTime(duration || 0)}`;
+    const elapsed = formatMediaTime(current) + (sourceType === 'html5' && document.body.classList.contains('local-media-active') && duration > 0
+      ? `.${String(Math.floor((current % 1) * 1000)).padStart(3, '0')}` : '');
+    const total = formatMediaTime(duration);
+    audioStatus.textContent = `${elapsed} / ${total}`;
+    audioProgress?.setAttribute('aria-valuetext', `${elapsed} of ${total}`);
 
     if (audioProgress) {
       if (!audioProgress.dataset.scrubbing) {
@@ -225,6 +229,8 @@
           : Math.max(current, 0);
         audioProgress.value = clamped;
       }
+      const pos = scrubbing ? Number(audioProgress.value) : current;
+      document.getElementById('timeline')?.style.setProperty('--bench-playhead', `${duration > 0 ? Math.min(99.7, Math.max(0, pos / duration * 100)) : 0}%`);
     }
 
     if (audioVolume) {

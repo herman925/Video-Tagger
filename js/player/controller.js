@@ -227,7 +227,6 @@
         global.plyrInstance.currentTime = target;
       } else if (videoElement) {
         videoElement.currentTime = target;
-        videoElement.focus();
       }
       player.updateAudioControls(`seek:${reason}`);
     };
@@ -235,7 +234,7 @@
     const finalizeScrub = (context) => {
       if (!audioProgress || audioProgress.dataset.scrubbing !== 'true') return;
       markScrubbing(false, context);
-      if (!suppressChangeCommit) {
+      if (!suppressChangeCommit || document.body.classList.contains('local-media-active')) {
         commitSeek(audioProgress.value, context);
       }
       suppressChangeCommit = false;
@@ -250,12 +249,14 @@
 
     if (audioProgress) {
       audioProgress.addEventListener('input', () => {
-        audioProgress.dataset.scrubbing = 'true';
-        suppressChangeCommit = true;
-        player.updateAudioControls('seek:preview');
+        if (audioProgress.dataset.scrubbing === 'true') {
+          suppressChangeCommit = true;
+          player.updateAudioControls('seek:preview');
+        }
       });
       audioProgress.addEventListener('change', () => {
         if (audioProgress.dataset.scrubbing === 'true') return;
+        if (document.body.classList.contains('local-media-active') && Math.abs(videoElement.currentTime - Number(audioProgress.value)) < .001) return;
         commitSeek(audioProgress.value, 'change');
       });
 
@@ -370,157 +371,62 @@
         fileSize: file.size
       });
       
-      // Add error handler
-      videoElement.onerror = (e) => {
-        console.error('[video.js] Video load error:', {
-          error: e,
-          videoError: videoElement.error,
-          src: videoElement.src,
-          networkState: videoElement.networkState,
-          readyState: videoElement.readyState
-        });
-      };
-      
-      // Add loaded handlers for debugging
-      videoElement.onloadstart = () => console.log('[video.js] Video loadstart');
-      videoElement.onloadeddata = () => console.log('[video.js] Video loadeddata');
-      videoElement.oncanplay = () => console.log('[video.js] Video canplay');
-      videoElement.oncanplaythrough = () => console.log('[video.js] Video canplaythrough');
     }
 
     player.updateAudioControls('localLoad:sourceAssigned');
     player.logPlayerLayout('localLoad:sourceAssigned');
   }
 
-  function initializePlyrOnVideo(videoElement) {
-    if (!videoElement) return;
-    
-    // Don't use Plyr - use native HTML5 video with custom controls
-    videoElement.controls = false; // Disable native controls, use custom ones
-    
-    videoElement.addEventListener('loadedmetadata', () => {
-      console.log('[video.js] Video metadata loaded, duration:', videoElement.duration);
-      
-      // Call showApp to reveal the player interface
-      if (typeof global.showApp === 'function') {
-        global.showApp();
-      } else {
-        showPlayer();
-      }
-      
-      player.logPlayerLayout('localLoad:videoReady');
-      player.updateAudioControls('video:initialized');
-      
-      // Apply media mode (audio by default)
-      if (typeof player.applyMediaMode === 'function') {
-        player.applyMediaMode();
-      }
-      
-      // Update button text AFTER applying mode
-      if (typeof global.updateAudioModeToggle === 'function') {
-        global.updateAudioModeToggle();
-      }
-      
-      // Enable tagging controls
-      const startTagBtn = document.getElementById('start-tag-btn');
-      const remarksInput = document.getElementById('tag-remarks-input');
-      const sessionLanguageButtons = document.querySelectorAll('.session-language-pill');
-      if (startTagBtn) startTagBtn.disabled = false;
-      if (remarksInput) remarksInput.disabled = false;
-      sessionLanguageButtons.forEach(btn => {
-        btn.disabled = false;
-        btn.removeAttribute('aria-disabled');
-      });
-      if (typeof player.applyPlaybackSpeed === 'function') {
-        player.applyPlaybackSpeed();
-      }
-      
-      // Draw timeline
-      if (typeof player.drawTimelineRuler === 'function') {
-        player.drawTimelineRuler();
-      }
-    }, { once: true });
-    
-    // Update controls frequently during playback
-    videoElement.addEventListener('timeupdate', () => {
-      player.updateAudioControls('video:timeupdate');
+  function setupLocalVideoLoading(videoElement) {
+    const input = document.getElementById('local-video-input');
+    if (!input || !videoElement) return;
+    const errorMessage = document.getElementById('local-media-error');
+    const isCurrentLocalSource = () => global._currentObjectUrl && videoElement.src === global._currentObjectUrl;
+
+    videoElement.addEventListener('canplay', () => {
+      if (!isCurrentLocalSource() || !input.files.length || document.body.classList.contains('player-active')) return;
+      const moveFocus = document.activeElement === input;
+      document.body.classList.add('local-media-active');
+      setBenchSource(input.files[0].name, 'Local file');
+      if (typeof global.showApp === 'function') global.showApp();
+      else showPlayer();
+      player.applyMediaMode?.();
+      player.applyPlaybackSpeed?.();
+      player.updateAudioControls('localLoad:videoReady');
+      if (moveFocus) document.getElementById('play-pause-btn')?.focus();
     });
-    
-    videoElement.addEventListener('play', () => {
-      player.updateAudioControls('video:play');
+
+    videoElement.addEventListener('error', () => {
+      if (!isCurrentLocalSource() || !input.files.length) return;
+      // An error after metadata is also possible. Return to the picker if it
+      // happened during loading; otherwise leave an existing session intact.
+      if (document.body.classList.contains('player-active')) return;
+      document.body.classList.remove('local-media-active');
+      resetObjectUrl();
+      videoElement.removeAttribute('src');
+      videoElement.load();
+      input.value = '';
+      global.currentVideoSource = '';
+      if (errorMessage) errorMessage.textContent = 'This video could not be opened. Try another local video file.';
+      global.markSaved?.();
     });
-    
-    videoElement.addEventListener('pause', () => {
-      player.updateAudioControls('video:pause');
-    });
-    
-    videoElement.addEventListener('ended', () => {
-      player.updateAudioControls('video:ended');
+
+    input.addEventListener('change', () => {
+      const file = input.files[0];
+      if (!file) return;
+      if (errorMessage) errorMessage.textContent = '';
+      document.dispatchEvent(new CustomEvent('video-tagger:clear-session-request', { detail: { reason: 'local-load' } }));
+      global.currentVideoSource = file.name;
+      document.body.classList.remove('youtube-mode');
+      primeLocalVideo(videoElement, file);
     });
   }
 
-  function setupLocalVideoLoading(videoElement) {
-    const localVideoInput = document.getElementById('local-video-input');
-    
-    console.log('[video.js] setupLocalVideoLoading called', {
-      hasInput: !!localVideoInput,
-      hasVideoElement: !!videoElement
-    });
-    
-    if (!localVideoInput || !videoElement) {
-      console.error('[video.js] setupLocalVideoLoading missing elements!');
-      return;
-    }
-
-    console.log('[video.js] Adding change listener to local-video-input');
-    localVideoInput.addEventListener('change', (e) => {
-      console.log('[video.js] *** CHANGE EVENT FIRED ***');
-      const file = e.target.files[0];
-      if (!file) {
-        console.debug('[video.js] Local file selection cleared.');
-        return;
-      }
-
-      console.info('[video.js] Local file selected', {
-        name: file.name,
-        type: file.type,
-        size: file.size,
-        lastModified: file.lastModified
-      });
-
-      if (typeof CustomEvent === 'function') {
-        document.dispatchEvent(new CustomEvent('video-tagger:clear-session-request', { detail: { reason: 'local-load' } }));
-      }
-
-      primeLocalVideo(videoElement, file);
-      initializePlyrOnVideo(videoElement);
-
-      console.log('[video.js] Calling window.showApp() or showPlayer() fallback.');
-      if (typeof global.showApp === 'function') global.showApp();
-      else showPlayer();
-      player.logPlayerLayout('localLoad:showAppTriggered');
-      player.updateAudioControls('localLoad:showPlayer');
-
-      const noVideoMsg = document.getElementById('no-video-message');
-      if (noVideoMsg) noVideoMsg.style.display = 'none';
-      global.currentVideoSource = file.name;
-      document.body.classList.remove('youtube-mode');
-      // Don't override mediaMode - let it stay at default (audio)
-      const { youtubeContainer, youtubePlaceholder } = player.getMediaElements();
-      if (youtubeContainer) {
-        youtubeContainer.innerHTML = '';
-        youtubeContainer.hidden = true;
-      }
-      if (youtubePlaceholder) {
-        youtubePlaceholder.style.display = 'none';
-      }
-
-      const startTagBtn = document.getElementById('start-tag-btn');
-      const endTagBtn = document.getElementById('end-tag-btn');
-      if (startTagBtn) startTagBtn.disabled = true;
-      if (endTagBtn) endTagBtn.disabled = true;
-      if (startTagBtn) startTagBtn.textContent = 'Mark Start';
-    });
+  function setBenchSource(name, kind) {
+    const filename = document.getElementById('bench-filename');
+    const sourceKind = document.getElementById('bench-kind');
+    if (filename) filename.textContent = name;
+    if (sourceKind) sourceKind.textContent = kind;
   }
 
   function setupYouTubeLoading(videoElement) {
@@ -562,7 +468,9 @@
       videoElement.style.display = 'none';
 
       const { html5Wrapper, youtubeContainer, youtubePlaceholder, audioControlBar } = player.getMediaElements();
+      document.body.classList.remove('local-media-active');
       document.body.classList.add('youtube-mode');
+      setBenchSource('YouTube video', 'YouTube');
       if (youtubePlaceholder) {
         youtubePlaceholder.style.display = '';
       }
@@ -636,20 +544,27 @@
         player.updateAudioControls('jumpToTime:plyr');
       } else if (videoElement?.duration && time <= videoElement.duration) {
         videoElement.currentTime = time;
-        videoElement.focus();
+        if (!document.body.classList.contains('local-media-active')) videoElement.focus();
         player.updateAudioControls('jumpToTime:video');
       }
     };
 
     if (jumpTimeBtn) jumpTimeBtn.addEventListener('click', jumpToTime);
     jumpTimeInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') jumpToTime();
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      jumpToTime();
     });
   }
 
   function setupTimelineHooks(videoElement) {
     if (!videoElement) return;
     videoElement.addEventListener('loadedmetadata', player.drawTimelineRuler);
+    const timeline = player.getMediaElements().timeline;
+    if (timeline && typeof ResizeObserver === 'function') {
+      new ResizeObserver(() => player.drawTimelineRuler()).observe(timeline);
+      return;
+    }
     let resizeTimeout;
     global.addEventListener('resize', () => {
       clearTimeout(resizeTimeout);
@@ -657,27 +572,6 @@
     });
   }
 
-  function setupKeyboardShortcuts(videoElement) {
-    document.addEventListener('keydown', (e) => {
-      if (document.activeElement?.tagName === 'INPUT' || document.activeElement?.isContentEditable) return;
-      if (e.key === ' ') {
-        e.preventDefault();
-        if (global.ytPlayer && global.ytPlayer.getPlayerState) {
-          const state = global.ytPlayer.getPlayerState();
-          if (state === global.YT?.PlayerState?.PLAYING) {
-            global.ytPlayer.pauseVideo();
-          } else {
-            global.ytPlayer.playVideo();
-          }
-        } else if (global.plyrInstance) {
-          global.plyrInstance.togglePlay();
-        } else if (videoElement) {
-          if (videoElement.paused) videoElement.play();
-          else videoElement.pause();
-        }
-      }
-    });
-  }
   function initVideo() {
     console.log('[video.js] ===== initVideo() called =====');
     const elements = player.getMediaElements();
@@ -696,7 +590,6 @@
     setupYouTubeLoading(videoElement);
     setupJumpToTime(videoElement, document.getElementById('jump-time-input'), document.getElementById('jump-time-btn'));
     setupTimelineHooks(videoElement);
-    setupKeyboardShortcuts(videoElement);
   }
 
   global.initVideo = initVideo;
