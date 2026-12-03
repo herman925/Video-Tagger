@@ -1,0 +1,19 @@
+[package]
+name = "video-tagger"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+
+[build-dependencies]
+tauri-build = { version = "=2.8.0", features = [] }
+
+[dependencies]
+tauri = { version = "=2.13.0", default-features = false, features = ["wry", "compression", "common-controls-v6", "custom-protocol", "unstable"] }
+wry = "=0.58.2"
+webview2-com = "=0.39.1"
+windows-core = "=0.62.2"
+windows = { version = "=0.62.2", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_HiDpi", "Win32_UI_WindowsAndMessaging"] }
+rfd = { version = "=0.18.0", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "=3.27.0"

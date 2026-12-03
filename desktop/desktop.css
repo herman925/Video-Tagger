@@ -1,0 +1,22 @@
+.desktop-export { grid-column: 1 / -1; min-width: 0; overflow-wrap: anywhere; font-size: .875rem; }
+.desktop-export p { margin: .25rem 0; }
+.desktop-export-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+#csv-status:empty, #desktop-youtube-open-status:empty, #desktop-youtube-status:empty { margin: 0; }
+#desktop-youtube-help, #desktop-youtube-open-status, #desktop-youtube-status { font-size: .875rem; }
+#desktop-youtube-status { display: none; }
+.desktop-youtube #desktop-youtube-status { display: block; }
+#desktop-youtube-frame { display: none; }
+.split-bench.desktop-youtube #video-player { opacity: 1; border-radius: 0; overflow: visible; background: #12151b; }
+.desktop-youtube #video-player > :not(#desktop-youtube-frame) { display: none !important; }
+.desktop-youtube #desktop-youtube-frame {
+  display: grid; place-items: center; min-height: 300px; aspect-ratio: 16 / 9;
+  color: #f4f5f7; text-align: center;
+}
+#desktop-youtube-frame-note { margin: 0; padding: .75rem; }
+.desktop-youtube #audio-mode-toggle,
+.desktop-youtube #play-pause-btn,
+.desktop-youtube .volume-control,
+.desktop-youtube .playback-speed-control { display: none !important; }
+.desktop-youtube-ended .playback-controls,
+.desktop-youtube-ended .bench-jump { display: none; }
+:root { --ease-elastic-3: ease-out; --ease-elastic-4: ease-out; --ease-3: ease; --ease-out-5: ease-out; }

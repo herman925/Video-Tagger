@@ -2,6 +2,8 @@
 
 Browser-native interval tagging workstation for long-form speech and video analysis. Researchers can ingest YouTube streams or offline video/audio files, capture millisecond-precise segments, annotate each interval with multi-language labels and remarks, and export structured CSV or JSON records without a build step or backend.
 
+**Windows x64:** The installer and portable editions support local media and inline YouTube playback. See the [Windows build and user guide](desktop/README.md).
+
 ---
 
 ## Executive Summary (Replicate-From-Doc)

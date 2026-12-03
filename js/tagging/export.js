@@ -97,15 +97,18 @@ function initExport() {
       });
     // Add UTF-8 BOM for Excel/Unicode compatibility
     const BOM = '\uFEFF';
-    const blob = new Blob([BOM + csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
     const now = new Date();
     const y = String(now.getFullYear());
     const m = String(now.getMonth() + 1).padStart(2, '0');
     const d = String(now.getDate()).padStart(2, '0');
     const base = vid ? `${y}${m}${d}_${vid}` : `${y}${m}${d}_tags`;
+    if (window.videoTaggerDesktop) {
+      return window.videoTaggerDesktop.exportCsv(base, BOM + csv);
+    }
+    const blob = new Blob([BOM + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
     a.download = `${base}.csv`;
     document.body.appendChild(a);
     a.click();

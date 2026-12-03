@@ -1,0 +1,3 @@
+# Keep desktop asset and package documentation bytes consistent on Windows.
+* text=auto eol=lf
+*.ico binary
