@@ -17,6 +17,7 @@
   let blocked = false;
   let failed = false;
   let pendingSeek = null;
+  let hasClock = false;
   let playTimer;
   const errors = {
     2: 'The video ID is invalid.',
@@ -62,18 +63,23 @@
 
   function snapshot() {
     if (!ready || failed) return;
-    const reported = new URL(player.getVideoUrl() || 'https://www.youtube.com/').searchParams.get('v');
+    let reported;
+    try { reported = new URL(player.getVideoUrl()).searchParams.get('v'); } catch { /* no confirmed identity */ }
     if (reported && reported !== video) { fail(1001); return; }
     const seconds = player.getCurrentTime();
     const duration = player.getDuration();
     const state = player.getPlayerState();
-    if (!reported || !Number.isFinite(seconds) || !Number.isFinite(duration) || duration <= 0) return;
+    if (!reported || !Number.isFinite(seconds) || !Number.isFinite(duration) || duration <= 0) {
+      if (hasClock) fail(1001);
+      return;
+    }
+    hasClock = true;
     let seek = null;
     if (pendingSeek) {
-      if (Math.abs(pendingSeek.seconds - seconds) < 0.5) {
-        seek = pendingSeek.id;
+      if (performance.now() > pendingSeek.deadline) {
         pendingSeek = null;
-      } else if (performance.now() > pendingSeek.deadline) {
+      } else if (Math.abs(pendingSeek.seconds - seconds) < 0.5) {
+        seek = pendingSeek.id;
         pendingSeek = null;
       }
     }
