@@ -1,0 +1,4 @@
+# GitHub Pages builds main from the repository root. Keep Windows build files
+# and tests off the site without excluding the separate desktop-player route.
+exclude:
+  - desktop/

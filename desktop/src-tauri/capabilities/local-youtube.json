@@ -1,0 +1,6 @@
+{
+  "identifier": "local-youtube",
+  "description": "The bundled workbench can start and control a single isolated player session.",
+  "webviews": ["main"],
+  "permissions": ["allow-youtube-open", "allow-youtube-snapshot", "allow-youtube-control", "allow-youtube-close"]
+}

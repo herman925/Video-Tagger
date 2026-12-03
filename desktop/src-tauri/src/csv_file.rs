@@ -1,0 +1,104 @@
+use std::{fs, io::{self, Write}, path::{Component, Path, PathBuf, Prefix}};
+
+pub fn valid_folder(path: &Path) -> bool {
+    path.is_absolute() && matches!(path.components().next(), Some(Component::Prefix(p))
+        if matches!(p.kind(), Prefix::Disk(_) | Prefix::UNC(_, _) | Prefix::VerbatimDisk(_) | Prefix::VerbatimUNC(_, _)))
+        && path.components().all(|c| match c {
+            Component::ParentDir | Component::CurDir => false,
+            Component::Normal(s) => !s.to_string_lossy().contains([':', '\0']),
+            _ => true,
+        })
+}
+
+fn safe_stem(input: &str) -> String {
+    let mut stem = String::new();
+    let mut units = 0;
+    for ch in input.chars() {
+        units += ch.len_utf16();
+        if units > 120 { break; }
+        stem.push(if ch.is_control() || "<>:\"/\\|?*".contains(ch) { '_' } else { ch });
+    }
+    let stem = stem.trim_matches([' ', '.']);
+    if stem.is_empty() { return "tags".into(); }
+    let first = stem.split('.').next().unwrap_or_default().trim_end().to_ascii_uppercase();
+    let device = matches!(first.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$")
+        || ["COM", "LPT"].iter().any(|p| first.strip_prefix(p).is_some_and(|n| matches!(n, "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³")));
+    if device { format!("_{stem}") } else { stem.to_owned() }
+}
+
+pub fn write_csv(folder: &Path, is_default: bool, stem: &str, text: &str) -> io::Result<PathBuf> {
+    if is_default { fs::create_dir_all(folder)?; }
+    let stem = safe_stem(stem);
+    let mut temp = tempfile::Builder::new().prefix(".video-tagger-").suffix(".tmp").tempfile_in(folder)?;
+    temp.write_all(text.as_bytes())?;
+    temp.as_file().sync_all()?;
+    for n in 1..=1000 {
+        let name = if n == 1 { format!("{stem}.csv") } else { format!("{stem} ({n}).csv") };
+        let destination = folder.join(name);
+        // On Windows tempfile uses MoveFileExW with replacement and cross-volume copy disabled.
+        match temp.persist_noclobber(&destination) {
+            Ok(_) => return Ok(destination),
+            Err(e) if e.error.kind() == io::ErrorKind::AlreadyExists => temp = e.file,
+            Err(e) => return Err(e.error),
+        }
+    }
+    Err(io::Error::new(io::ErrorKind::AlreadyExists, "All 1000 filenames are taken; use a different VID."))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_is_lazy_and_preserves_utf8_bytes_without_replacing_a_case_collision() {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("Video Tagger").join("Exports");
+        assert!(!folder.exists());
+        let bytes = "\u{feff}VID,Remarks\n123,測試\n";
+        let first = write_csv(&folder, true, "Report", bytes).unwrap();
+        let second = write_csv(&folder, false, "report", "another").unwrap();
+        assert_eq!(first.file_name().unwrap(), "Report.csv");
+        assert_eq!(second.file_name().unwrap(), "report (2).csv");
+        assert_eq!(fs::read(first).unwrap(), bytes.as_bytes());
+        assert_eq!(fs::read(second).unwrap(), b"another");
+        assert_eq!(fs::read_dir(folder).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn missing_custom_folder_is_never_created() {
+        let root = tempfile::tempdir().unwrap();
+        let missing = root.path().join("missing");
+        assert!(write_csv(&missing, false, "tag", "test").is_err());
+        assert!(!missing.exists());
+    }
+
+    #[test]
+    fn filename_cannot_escape_or_target_a_device() {
+        assert_eq!(safe_stem("../a:b\\c?"), "_a_b_c_");
+        assert_eq!(safe_stem("COM¹ .txt"), "_COM¹ .txt");
+        assert_eq!(safe_stem("..."), "tags");
+        assert!(safe_stem(&"🧪".repeat(200)).encode_utf16().count() <= 121);
+        assert!(!valid_folder(Path::new(r"\\.\PhysicalDrive0")));
+        assert!(!valid_folder(Path::new(r"C:\a\..\b")));
+        assert!(valid_folder(Path::new(r"\\server\share\資料")));
+    }
+
+    #[test]
+    fn concurrent_publish_does_not_overwrite() {
+        let root = tempfile::tempdir().unwrap();
+        std::thread::scope(|threads| {
+            let workers: Vec<_> = (0..8).map(|n| {
+                let folder = root.path();
+                threads.spawn(move || {
+                    let text = format!("row {n}");
+                    (write_csv(folder, false, "same", &text).unwrap(), text)
+                })
+            }).collect();
+            for worker in workers {
+                let (path, text) = worker.join().unwrap();
+                assert_eq!(fs::read_to_string(path).unwrap(), text);
+            }
+        });
+        assert_eq!(fs::read_dir(root.path()).unwrap().count(), 8);
+    }
+}
