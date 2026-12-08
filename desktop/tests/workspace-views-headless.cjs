@@ -157,12 +157,14 @@ async function checkPopulatedReview(page, remarks) {
 async function checkHostedProvider(page, url) {
   await page.addInitScript(() => {
     window.YT = { Player: class {
-      constructor(mount, {events}) {
+      constructor(mount, {events, videoId}) {
+        this.videoId = videoId;
         this.frame = document.createElement('iframe');
         mount.replaceWith(this.frame);
         setTimeout(() => events.onReady({target:this}), 0);
       }
       destroy() { this.frame.remove(); }
+      getVideoUrl() { return 'https://www.youtube.com/watch?v=' + this.videoId; }
       getDuration() { return 30; }
       getCurrentTime() { return 0; }
       getPlayerState() { return 2; }
@@ -173,7 +175,7 @@ async function checkHostedProvider(page, url) {
   await page.goto(url);
   await page.locator('#youtube-url').fill('https://www.youtube.com/watch?v=M7lc1UVf-VE');
   await page.locator('#load-youtube-btn').click();
-  await page.waitForSelector('#youtube-container iframe');
+  await page.locator('body.youtube-mode #youtube-container iframe').waitFor();
   assert.ok(await page.locator('#audio-mode-toggle').isHidden());
   assert.equal(await page.locator('#bench-mode').textContent(), 'YouTube video');
   assert.equal(await page.locator('#youtube-container').evaluate(el => getComputedStyle(el).pointerEvents), 'auto');

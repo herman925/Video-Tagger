@@ -182,22 +182,28 @@
     const preview = byId('desktop-youtube-preview');
     preview.scrollIntoView({block:'nearest'});
     const s = {session, video, language, seconds:0, duration:0, state:-1, ended:false, counter:0, visible:false, events:new AbortController()};
-    while (!signal.aborted) {
+    async function readPreview() {
       let result;
       try {
         result = await invoke('youtube_snapshot', {session, frame:currentFrame(preview)});
       } catch { throw new Error('The YouTube player could not open.'); }
       signal.throwIfAborted();
       if (result.failure) throw new Error(result.failure);
-      if (result.duration > 0) {
-        Object.assign(s, {seconds:result.seconds, duration:result.duration, state:result.state});
-        break;
-      }
+      // The hosted player checks the actual video URL before emitting a clock,
+      // and the native relay binds that clock to this video and session.
+      if (!playableYouTubeClock(result.seconds, result.duration, result.state)) return false;
+      Object.assign(s, {seconds:result.seconds, duration:result.duration, state:result.state});
+      return true;
+    }
+    while (!await readPreview()) {
       ui.setText(byId('desktop-youtube-open-status'), 'Play the video to finish opening the recording.');
       await new Promise(resolve => setTimeout(resolve, 120));
+      signal.throwIfAborted();
     }
-    signal.throwIfAborted();
-    return () => {
+    async function recheck() {
+      if (!await readPreview()) throw new Error('YouTube could not play this video here.');
+    }
+    function activate() {
       signal.removeEventListener('abort', close);
       active = s;
       window.mediaMode = 'video';
@@ -243,7 +249,8 @@
       observeFrame(s);
       s.timer = setInterval(() => poll(s), 120);
       void poll(s);
-    };
+    }
+    return {activate, recheck};
   };
 
   document.addEventListener('DOMContentLoaded', () => {

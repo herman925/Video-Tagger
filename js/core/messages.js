@@ -2,6 +2,7 @@
 const interfaceMessages = {
   'Interval editor': ['片段編輯器', '片段编辑器'],
   'Review': ['檢閱', '审阅'],
+  'Review ({count})': ['檢閱（{count}）', '审阅（{count}）'],
   'Close review': ['關閉檢閱', '关闭审阅'],
   'Find or create a tag': ['尋找或建立標籤', '查找或创建标签'],
   'Create “{label}”': ['建立「{label}」', '创建“{label}”'],

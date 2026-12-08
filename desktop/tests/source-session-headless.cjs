@@ -54,28 +54,35 @@ for (const staged of [false, true]) {
   });
 }
 
+async function installWebPlayer(page) {
+  await page.addInitScript(() => {
+    window.players = [];
+    window.YT = {Player:class {
+      constructor(node, options) {
+        this.frame = document.createElement('iframe');
+        node.replaceWith(this.frame);
+        this.options = options;
+        this.videoId = options.videoId;
+        this.state = -1;
+        players.push(this);
+        queueMicrotask(() => this.fire('onReady'));
+      }
+      fire(name, data) { this.options.events[name]({target:this, data}); }
+      play() { this.state = 1; this.fire('onStateChange', 1); }
+      playVideo() { this.play(); }
+      pauseVideo() { this.state = 2; }
+      getCurrentTime() { return 2; }
+      getVideoUrl() { return this.videoId ? 'https://www.youtube.com/watch?v=' + this.videoId : ''; }
+      getDuration() { return 60; }
+      getPlayerState() { return this.state; }
+      destroy() { this.frame.remove(); this.destroyed = true; }
+    }};
+  });
+}
+
 test('web YouTube candidate stays visible and separate until the correct video is playable', async () => {
   await withWorkbench(false, async (page, url) => {
-    await page.addInitScript(() => {
-      window.players = [];
-      window.YT = {Player:class {
-        constructor(node, options) {
-          this.frame = document.createElement('iframe');
-          node.replaceWith(this.frame);
-          this.options = options;
-          this.state = -1;
-          players.push(this);
-          queueMicrotask(() => this.fire('onReady'));
-        }
-        fire(name, data) { this.options.events[name]({target:this, data}); }
-        play() { this.state = 1; this.fire('onStateChange', 1); }
-        pauseVideo() { this.state = 2; }
-        getCurrentTime() { return 2; }
-        getDuration() { return 60; }
-        getPlayerState() { return this.state; }
-        destroy() { this.frame.remove(); this.destroyed = true; }
-      }};
-    });
+    await installWebPlayer(page);
     await page.goto(url);
     const open = async id => {
       await page.locator('#youtube-url').fill('https://youtu.be/' + id);
@@ -93,6 +100,8 @@ test('web YouTube candidate stays visible and separate until the correct video i
     await page.evaluate(() => VideoTagger.core.openSource('youtube'));
     await open('aqz-KE-bpKQ');
     assert.equal(await page.locator('#youtube-container iframe:visible').count(), 1);
+    assert.equal(await page.evaluate(() => players[0].state), 2);
+    await page.evaluate(() => players[0].play()); // Late callback from the hidden predecessor.
     assert.equal(await page.evaluate(() => players[0].state), 2);
     await page.evaluate(() => players[1].fire('onError', 100));
     await page.locator('#youtube-open-status').filter({hasText:/private/}).waitFor();
@@ -177,5 +186,191 @@ test('native YouTube replaces only the verified session and closes canceled or f
     await open(next);
     await idIs(page, next);
     assert.deepEqual(await page.evaluate(() => closedSessions), [next,next,first]);
+  });
+});
+
+test('native buffering and failure after confirmation preserve the original decoder, rows and draft', async () => {
+  await withWorkbench(true, async (page, url) => {
+    await page.addInitScript(() => {
+      window.telemetry = {seconds:2, duration:120, state:3};
+      window.prompts = window.snapshots = window.closedCandidates = 0;
+      window.confirm = () => {
+        prompts++;
+        telemetry.failure = 'The video is unavailable or private.';
+        return true;
+      };
+      window.__TAURI__ = {core:{async invoke(cmd) {
+        if (cmd === 'youtube_open') return 'native-candidate';
+        if (cmd === 'youtube_close') closedCandidates++;
+        if (cmd === 'youtube_snapshot') {
+          snapshots++;
+          return {...telemetry, visible:true};
+        }
+      }}};
+    });
+    await page.goto(url);
+    await page.locator('#local-video-input').setInputFiles(fixture);
+    await idIs(page, 'local-mode');
+    for (const id of ['start-tag-btn', 'end-tag-btn', 'add-interval-btn']) await page.locator('#'+id).click();
+    await page.locator('#tag-remarks-input').fill('original draft');
+    await page.evaluate(() => {
+      window.originalDecoder = document.querySelector('#video');
+      VideoTagger.core.openSource('youtube');
+    });
+    await page.locator('#desktop-youtube-url').fill('https://youtu.be/M7lc1UVf-VE');
+    await page.locator('#desktop-youtube-open').click();
+    await page.waitForFunction(() => snapshots >= 2 || prompts > 0);
+    assert.equal(await page.evaluate(() => prompts), 0, 'buffering cannot confirm replacement');
+    await page.evaluate(() => { telemetry.failure = 'The video is unavailable or private.'; });
+    await page.locator('#desktop-youtube-open-status').filter({hasText:/private/}).waitFor();
+    assert.equal(await page.evaluate(() => prompts), 0);
+    await page.evaluate(() => { delete telemetry.failure; telemetry.state = 2; });
+    await page.locator('#desktop-youtube-open').click();
+    await page.locator('#desktop-youtube-open-status').filter({hasText:/private/}).waitFor();
+    await page.locator('#cancel-source').click();
+    assert.deepEqual(await page.evaluate(() => [prompts,closedCandidates,originalDecoder === document.querySelector('#video'),
+      !!originalDecoder.currentSrc,_timelineTags.length]), [1,2,true,true,1]);
+    assert.equal(await page.locator('#vid-input').inputValue(), 'local-mode');
+    assert.equal(await page.locator('#tag-remarks-input').inputValue(), 'original draft');
+  });
+});
+
+test('web requires the reported ID before activation and stops if it changes before a mark', async () => {
+  await withWorkbench(false, async (page, url) => {
+    await installWebPlayer(page);
+    await page.goto(url);
+    const id = 'M7lc1UVf-VE', other = 'aqz-KE-bpKQ';
+    await page.locator('#youtube-url').fill('https://youtu.be/' + id);
+    await page.locator('#load-youtube-btn').click();
+    await page.evaluate(() => { players[0].videoId = ''; players[0].play(); });
+    assert.equal(await page.locator('#vid-input').inputValue(), '', 'unidentified recording cannot activate');
+    await page.evaluate(other => { players[0].videoId = other; players[0].play(); }, other);
+    await page.locator('#youtube-open-status[data-error]').waitFor();
+    assert.equal(await page.evaluate(() => players[0].destroyed), true);
+    await page.locator('#load-youtube-btn').click();
+    await page.evaluate(() => players[1].play());
+    await idIs(page, id);
+    await page.evaluate(other => {
+      players[1].videoId = other; // No provider state event before the marking click.
+      document.querySelector('#start-tag-btn').click();
+    }, other);
+    assert.equal(await page.evaluate(() => hasIntervalDraft()), false);
+    assert.equal(await page.locator('#start-tag-btn').isDisabled(), true);
+    assert.equal(await page.evaluate(() => players[1].destroyed), true);
+  });
+});
+
+test('terminal web provider error cannot rearm marking through Cancel or a stale state event', async () => {
+  await withWorkbench(false, async (page, url) => {
+    await installWebPlayer(page);
+    await page.goto(url);
+    await page.locator('#youtube-url').fill('https://youtu.be/M7lc1UVf-VE');
+    await page.locator('#load-youtube-btn').click();
+    await page.evaluate(() => players[0].play());
+    await idIs(page, 'M7lc1UVf-VE');
+    await page.locator('#start-tag-btn').click();
+    await page.evaluate(() => players[0].fire('onError', 100));
+    await page.locator('#cancel-interval-btn').click();
+    await page.evaluate(() => players[0].play());
+    assert.equal(await page.locator('#start-tag-btn').isDisabled(), true);
+    assert.equal(await page.locator('#end-tag-btn').isDisabled(), true);
+    await page.keyboard.press('i');
+    await page.keyboard.press('o');
+    assert.equal(await page.evaluate(() => hasIntervalDraft()), false);
+    assert.equal(await page.locator('#tag-list-body tr').count(), 0);
+  });
+});
+
+test('Focus preserves remarks input through deletion and shows the committed count in every locale', async () => {
+  await withWorkbench(false, async (page, url) => {
+    await page.goto(url);
+    await page.locator('#local-video-input').setInputFiles(fixture);
+    await idIs(page, 'local-mode');
+    await page.evaluate(() => VideoTagger.core.setLayout('focus'));
+    await page.locator('#editor-toggle').click();
+    await page.locator('#tag-remarks-input').fill('x');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.type('io');
+    assert.equal(await page.locator('#tag-remarks-input').inputValue(), 'io');
+    assert.equal(await page.locator('#end-tag-btn').isDisabled(), true);
+    for (const id of ['start-tag-btn', 'end-tag-btn', 'add-interval-btn']) await page.locator('#'+id).click();
+    for (const [locale, label] of [['en','Review (1)'],['zh-Hant','檢閱（1）'],['zh-Hans','审阅（1）']]) {
+      await page.evaluate(locale => VideoTagger.core.i18n.setLocale(locale), locale);
+      assert.equal(await page.locator('#review-toggle').getAttribute('aria-expanded'), 'false');
+      assert.equal(await page.locator('#review-toggle').innerText(), label);
+    }
+  });
+});
+
+test('IME boundary Escape stays in the source URL until ordinary Escape returns to File', async () => {
+  await withWorkbench(false, async (page, url) => {
+    await page.goto(url);
+    await page.locator('#local-video-input').setInputFiles(fixture);
+    await idIs(page, 'local-mode');
+    await page.locator('#menu-file').click();
+    await page.locator('[data-open-source="youtube"]').click();
+    await page.locator('#youtube-url').dispatchEvent('keydown', {key:'Escape',keyCode:229,isComposing:false});
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'youtube-url');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'menu-file');
+  });
+});
+
+test('web identity drift stops active playback on polling, state changes and provider errors', async () => {
+  await withWorkbench(false, async (page, url) => {
+    await installWebPlayer(page);
+    for (const event of ['poll', 'onStateChange', 'onError']) {
+      await page.goto(url);
+      await page.locator('#youtube-url').fill('https://youtu.be/M7lc1UVf-VE');
+      await page.locator('#load-youtube-btn').click();
+      await page.evaluate(() => players[0].play());
+      await idIs(page, 'M7lc1UVf-VE');
+      await page.locator('#start-tag-btn').click();
+      await page.evaluate(event => {
+        players[0].videoId = 'aqz-KE-bpKQ';
+        if (event !== 'poll') players[0].fire(event, event === 'onError' ? 100 : 1);
+      }, event);
+      await page.locator('#local-playback-error').filter({hasText:/different video/}).waitFor();
+      assert.equal(await page.locator('#end-tag-btn').isDisabled(), true);
+      assert.equal(await page.evaluate(() => players[0].destroyed && hasIntervalDraft()), true);
+    }
+  });
+});
+
+test('the native hosted page emits clocks only for the actual video and ends on an ID change', async () => {
+  await withWorkbench(true, async page => {
+    const origin = 'https://vt-player.test';
+    for (const file of ['index.html', 'player.js', 'player.css']) {
+      await page.route(origin + '/' + file, route => route.fulfill({path:path.join(__dirname, '../../desktop-player/v1', file)}));
+    }
+    await page.route('https://www.youtube.com/iframe_api', route => route.fulfill({
+      contentType:'application/javascript', body:'window.onYouTubeIframeAPIReady()',
+    }));
+    await page.addInitScript(() => {
+      window.messages = [];
+      const bridge = new EventTarget();
+      bridge.postMessage = msg => messages.push(msg);
+      window.chrome ??= {};
+      window.chrome.webview = bridge;
+      window.YT = {Player:class {
+        constructor(frame, {events}) {
+          this.events = events;
+          window.provider = this;
+          queueMicrotask(events.onReady);
+        }
+        getVideoUrl() { return 'https://www.youtube.com/watch?v=' + (this.id || ''); }
+        getCurrentTime() { return 1; }
+        getDuration() { return 120; }
+        getPlayerState() { return 3; }
+        destroy() { this.destroyed = true; }
+      }};
+    });
+    await page.goto(origin + '/index.html#video=M7lc1UVf-VE&session=fixture1234567890');
+    await page.waitForFunction(() => messages.some(m => m.type === 'ready'));
+    assert.equal(await page.evaluate(() => messages.some(m => m.type === 'clock')), false);
+    await page.evaluate(() => { provider.id = 'M7lc1UVf-VE'; provider.events.onStateChange(); });
+    assert.equal(await page.evaluate(() => messages.at(-1).state), 3);
+    await page.evaluate(() => { provider.id = 'aqz-KE-bpKQ'; provider.events.onStateChange(); });
+    assert.deepEqual(await page.evaluate(() => [messages.at(-1).type, messages.at(-1).code, provider.destroyed]), ['error',1001,true]);
   });
 });

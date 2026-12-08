@@ -27,12 +27,13 @@ async function loadSession(page, vid, source = '課室.v2.webm') {
 async function mockYouTube(page) {
   await page.addInitScript(() => {
     window.YT = { Player: class {
-      constructor(_mount, { events }) { this.events = events; window.webPlayers ??= []; webPlayers.push(this); }
+      constructor(_mount, { events, videoId }) { this.videoId = videoId; this.events = events; window.webPlayers ??= []; webPlayers.push(this); }
       emit(name, data) {
         if (name === 'onStateChange') this.state = data;
         this.events[name]({ target: this, data });
       }
       getCurrentTime() { return 0; }
+      getVideoUrl() { return 'https://www.youtube.com/watch?v=' + this.videoId; }
       getDuration() { return this.duration ?? 30; }
       getPlayerState() { return this.state ?? -1; }
       destroy() {}

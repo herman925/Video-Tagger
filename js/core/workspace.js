@@ -64,7 +64,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   closeReview.addEventListener('click', dismissReview);
   drawer.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && layout === 'focus' && !event.isComposing) {
+    if (event.key === 'Escape' && layout === 'focus' && !event.isComposing && event.keyCode !== 229) {
       event.preventDefault();
       dismissReview();
     }
@@ -86,7 +86,8 @@ document.addEventListener('DOMContentLoaded', () => {
   document.addEventListener('video-tagger:draft-change', () => {
     const hasDraft = Boolean(window.hasIntervalDraft?.());
     if (hasDraft !== hadDraft) {
-      hadDraft = editorOpen = hasDraft;
+      hadDraft = hasDraft;
+      editorOpen = hasDraft || fields.contains(document.activeElement);
       render();
     }
   });

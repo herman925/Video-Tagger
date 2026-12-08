@@ -14,6 +14,16 @@ function parseYouTubeLink(input) {
   } catch { return null; }
 }
 
+function playableYouTubeClock(seconds, duration, state) {
+  return Number.isFinite(duration) && duration > 0 && Number.isFinite(seconds) &&
+    seconds >= 0 && seconds <= duration && [0, 1, 2, 5].includes(state);
+}
+
+function recordingClockAvailable() {
+  return !document.body.matches('.desktop-youtube-ended,.youtube-unavailable') &&
+    (window.ytPlayer?.isCurrentRecording?.() ?? true);
+}
+
 function initSourceOpener() {
   const {core, player} = window.VideoTagger;
   const byId = id => document.getElementById(id);
@@ -54,7 +64,9 @@ function initSourceOpener() {
       resumePlayback = null;
       if (active?.kind === 'youtube') {
         const yt = window.ytPlayer;
-        if (!desktop && yt?.getPlayerState?.() === 1) resumePlayback = () => yt.playVideo?.();
+        if (!desktop && yt?.getPlayerState?.() === 1) resumePlayback = () => {
+          if (yt === window.ytPlayer && recordingClockAvailable()) yt.playVideo?.();
+        };
         yt?.pauseVideo?.();
       } else {
         const video = byId('video');
@@ -78,12 +90,22 @@ function initSourceOpener() {
     resumePlayback = null;
     returnFocus = null;
   }
-  function allowReplacement() {
-    return !active || (!hasUnsavedChanges && !window.hasIntervalDraft?.()) ||
-      window.confirm(ui.message('Replace this session and discard unsaved changes and the interval draft?'));
-  }
-  function commit(kind, name, activate) {
-    if (!allowReplacement()) { leave(); return; }
+  async function commit(kind, name, activate, recheck) {
+    const signal = request.signal;
+    if (recheck) {
+      await recheck();
+      signal.throwIfAborted();
+    }
+    if (active && (hasUnsavedChanges || window.hasIntervalDraft?.())) {
+      const confirmed = window.confirm(ui.message('Replace this session and discard unsaved changes and the interval draft?'));
+      signal.throwIfAborted();
+      if (!confirmed) { leave(); return; }
+      // A native confirmation can run a nested event loop while the provider fails.
+      if (recheck) {
+        await recheck();
+        signal.throwIfAborted();
+      }
+    }
     if (activate) {
       player.releaseSource();
       active = {kind, name};
@@ -116,7 +138,7 @@ function initSourceOpener() {
   const cancelSelection = () => leave();
   cancel.addEventListener('click', cancelSelection);
   document.addEventListener('keydown', e => {
-    if (e.defaultPrevented || e.isComposing || e.key !== 'Escape' || cancel.hidden || !byId('video-hero').contains(e.target)) return;
+    if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.key !== 'Escape' || cancel.hidden || !byId('video-hero').contains(e.target)) return;
     e.preventDefault();
     leave();
   });
@@ -152,8 +174,8 @@ function initSourceOpener() {
     document.body.classList.add('source-preview');
     ui.setText(youtubeStatus, 'Opening YouTube…');
     try {
-      const activate = await player.prepareYouTube(video, signal);
-      if (!signal.aborted) commit('youtube', name, activate);
+      const {activate, recheck} = await player.prepareYouTube(video, signal);
+      if (!signal.aborted) await commit('youtube', name, activate, recheck);
     } catch (err) {
       if (signal.aborted) return;
       stopRequest();
@@ -177,7 +199,7 @@ function initSourceOpener() {
     }
     try {
       const activate = await player.prepareLocal(file, signal);
-      if (!signal.aborted) commit('local', file.name, activate);
+      if (!signal.aborted) await commit('local', file.name, activate);
     } catch (err) {
       if (signal.aborted) return;
       stopRequest();
@@ -189,7 +211,7 @@ function initSourceOpener() {
     if (!source || !active) return false;
     if (active.kind === 'local') return !videoId && basename(source) === active.name && !byId('video').error;
     return videoId === parseYouTubeLink(active.name) &&
-      !document.body.matches('.desktop-youtube-ended,.youtube-unavailable') && window.ytPlayer?.getDuration() > 0;
+      recordingClockAvailable() && window.ytPlayer?.getDuration() > 0;
   }
   json.addEventListener('change', async () => {
     const file = json.files[0];
@@ -205,7 +227,9 @@ function initSourceOpener() {
       if (!id && /^https?:\/\//i.test(data.source)) throw new Error('Invalid YouTube URL.');
       pendingSession = data;
       if (matchesActiveSource(data.source, id)) {
-        commit(active.kind, active.name);
+        await commit(active.kind, active.name, null, active.kind === 'youtube' ? () => {
+          if (!matchesActiveSource(data.source, id)) throw new Error('YouTube could not play this video here.');
+        } : null);
       } else if (id) {
         // Old web sessions can contain http links. Reconnect to the official HTTPS URL.
         url.value = 'https://www.youtube.com/watch?v=' + id;

@@ -197,7 +197,8 @@ async function nativeMenus(page, url) {
 async function webPlayerRates(page, url) {
   await page.addInitScript(() => {
     window.YT = { Player: class {
-      constructor(mount, { events }) {
+      constructor(mount, { events, videoId }) {
+        this.videoId = videoId;
         this.frame = document.createElement('iframe');
         mount.replaceWith(this.frame);
         this.rate = 1;
@@ -206,6 +207,7 @@ async function webPlayerRates(page, url) {
       }
       destroy() { this.frame.remove(); }
       getCurrentTime() { return 0; }
+      getVideoUrl() { return 'https://www.youtube.com/watch?v=' + this.videoId; }
       getDuration() { return 30; }
       getPlayerState() { return 5; }
       getAvailablePlaybackRates() { return [1, 2]; }

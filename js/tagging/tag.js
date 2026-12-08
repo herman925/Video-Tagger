@@ -261,6 +261,7 @@ function initTags() {
   document.addEventListener('video-tagger:session-cleared', () => resetDraft());
 
   function getCurrentTime() {
+    if (!recordingClockAvailable()) return NaN;
     if (window.ytPlayer && typeof window.ytPlayer.getCurrentTime === 'function') {
       return window.ytPlayer.getCurrentTime();
     } else if (localVideo()) {
@@ -496,6 +497,7 @@ function initTags() {
     const count = document.getElementById('bench-tag-count');
     const empty = document.getElementById('bench-tag-empty');
     if (count) ui.setText(count, sortedTags.length === 1 ? '{count} interval' : '{count} intervals', { count: sortedTags.length });
+    ui.setText(document.getElementById('review-toggle'), 'Review ({count})', {count: sortedTags.length});
     if (empty) empty.hidden = sortedTags.length > 0;
     document.getElementById('summary-empty')?.toggleAttribute('hidden', Boolean(sortedTags.length));
     document.getElementById('tag-summary-table')?.toggleAttribute('hidden', !sortedTags.length);
@@ -666,7 +668,7 @@ function initTags() {
       remarks: remarksInput?.value.trim() || '',
     });
     resetDraft();
-    startTagBtn.disabled = document.body.classList.contains('desktop-youtube-ended');
+    startTagBtn.disabled = !recordingClockAvailable();
     if (moveFocus && !startTagBtn.disabled) startTagBtn.focus();
     updateMarkStatus('Interval added. Seek to the next start to mark another.');
     renderTagList();
@@ -676,7 +678,7 @@ function initTags() {
   });
 
   window.discardIntervalDraft = () => {
-    if (tagInProgress && !document.body.classList.contains('desktop-youtube-ended')) startTagBtn.disabled = false;
+    if (tagInProgress) startTagBtn.disabled = !recordingClockAvailable();
     endTagBtn.disabled = true;
     resetDraft();
   };
