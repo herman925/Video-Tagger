@@ -54,29 +54,19 @@ function initShortcuts() {
     }
   }
 
-  function togglePlayPause() {
-    const video = document.getElementById('video');
-    if (window.ytPlayer && typeof window.ytPlayer.getPlayerState === 'function') {
-      // YouTube player
-      const state = window.ytPlayer.getPlayerState();
-      if (state === 1) { // Playing
-        window.ytPlayer.pauseVideo();
-      } else {
-        window.ytPlayer.playVideo();
-      }
-    } else if (video) {
-      // HTML5 video
-      if (video.paused) video.play().catch(() => {});
-      else video.pause();
-    }
-  }
-
   // Let focused widgets handle their own keys before global shortcuts.
   document.addEventListener('keydown', (e) => {
-    if (e.defaultPrevented || e.isComposing || isEditingTagOrInput()) return;
+    // Some IMEs report keyCode 229 at composition boundaries, before isComposing is set.
+    if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || isEditingTagOrInput()) return;
     if (!document.body.classList.contains('player-active') || document.querySelector('.modal:not([hidden])')) return;
+    if (e.target.closest?.('iframe, video[controls], audio[controls]')) return;
     if (e.key === ' ' && e.target.closest?.('button, a[href], [role=button], summary')) return;
     if (e.metaKey || ((e.ctrlKey || e.altKey) && !['ArrowLeft', 'ArrowRight'].includes(e.key))) return;
+    const key = e.key.toLowerCase();
+    if (e.repeat && (key === 'i' || key === 'o' || key === ' ')) {
+      e.preventDefault();
+      return;
+    }
     const startTagBtn = document.getElementById('start-tag-btn');
     const endTagBtn = document.getElementById('end-tag-btn');
     
@@ -105,10 +95,10 @@ function initShortcuts() {
     // Space bar: play/pause
     else if (e.key === ' ') {
       e.preventDefault();
-      togglePlayPause();
+      document.getElementById('play-pause-btn')?.click();
     }
     // I: Add start time to tag list
-    else if (e.key.toLowerCase() === 'i') {
+    else if (key === 'i') {
       e.preventDefault();
       if (startTagBtn && !startTagBtn.disabled) {
         startTagBtn.click();
@@ -117,7 +107,7 @@ function initShortcuts() {
       }
     }
     // O: Add end time to tag list
-    else if (e.key.toLowerCase() === 'o') {
+    else if (key === 'o') {
       e.preventDefault();
       if (endTagBtn && !endTagBtn.disabled) {
         endTagBtn.click();

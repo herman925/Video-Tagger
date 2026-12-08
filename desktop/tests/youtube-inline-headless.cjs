@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const { checkLocalModes } = require('./local-mode-qa.cjs');
+const { checkShortcuts, checkPlayerFocusBoundary } = require('./shortcut-qa.cjs');
 const desktopRoot = path.join(__dirname, '../generated');
 const webRoot = path.join(__dirname, '../..');
 const fixture = process.argv[2];
@@ -103,6 +104,11 @@ allowAssets(webUrl, webRoot, ['js/player/youtubeController.js']);
     await checkLocalModes(page, fixture);
     await page.goto(webUrl);
     await checkLocalModes(page, fixture);
-    console.log(JSON.stringify({wide,stacked,tag,seek:1,modal:true,scroll:true,tooSmall:true,home:true,localModes:['staged desktop', 'web']}));
+    for (const url of [webUrl, desktopUrl]) {
+      await page.goto(url);
+      await checkShortcuts(page);
+      if (url === webUrl) await checkPlayerFocusBoundary(page);
+    }
+    console.log(JSON.stringify({wide,stacked,tag,seek:1,modal:true,scroll:true,tooSmall:true,home:true,localModes:['staged desktop', 'web'], shortcuts:['web', 'staged desktop'], playerFocus:'opaque-origin fixture'}));
   } finally { await browser.close(); }
 })().catch(e=>{console.error(e);process.exit(1);});
