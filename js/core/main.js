@@ -94,9 +94,21 @@ document.addEventListener('DOMContentLoaded', () => {
   if (remarksInput) remarksInput.disabled = true;
   sessionLanguageButtons.forEach(btn => { btn.disabled = true; btn.setAttribute('aria-disabled', 'true'); });
 
+  let recordingIdIsExplicit = Boolean(vidInput?.value);
+  videoTaggerCore.keepRecordingId = () => { recordingIdIsExplicit = true; };
+  videoTaggerCore.suggestRecordingId = (kind, name) => {
+    if (!vidInput || recordingIdIsExplicit) return;
+    // File.name is normally a basename; strip either path separator defensively.
+    const basename = name.split(/[\\/]/).pop();
+    const stem = kind === 'local' ? basename.replace(/^(.+)\.[^.]+$/, '$1') : basename;
+    vidInput.value = stem.trim();
+    window.currentVID = vidInput.value;
+  };
+
   if (vidInput) {
     window.currentVID = vidInput.value.trim();
     vidInput.addEventListener('input', () => {
+      videoTaggerCore.keepRecordingId();
       window.currentVID = vidInput.value.trim();
       window.markDirty();
     });
@@ -341,6 +353,7 @@ document.addEventListener('DOMContentLoaded', () => {
       clearTaggingSession('home');
 
       if (vidInput) {
+        recordingIdIsExplicit = false;
         vidInput.value = '';
         window.currentVID = '';
       }

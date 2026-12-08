@@ -13,7 +13,7 @@ function initSaveLoad() {
     const vid = (window.currentVID || '').trim();
 
     if (!vid) {
-      alert('VID is required before saving the session.');
+      alert('A Recording ID is required before saving the session.');
       return;
     }
 
@@ -129,6 +129,7 @@ function initSaveLoad() {
           window.currentVID = (data.vid || '').trim();
           const vidInput = document.getElementById('vid-input');
           if (vidInput) vidInput.value = window.currentVID;
+          window.VideoTagger?.core?.keepRecordingId?.();
           if (typeof window.renderTagList === 'function') window.renderTagList();
           if (typeof window.updateTimelineMarkers === 'function') window.updateTimelineMarkers(window._timelineTags);
           if (typeof window.updateTagSummary === 'function') window.updateTagSummary();

@@ -27,15 +27,6 @@ function initTags() {
   let tagInProgress = null;
   let preventModalReopenUntilLoaded = false;
 
-  function getDefaultSessionLanguages() {
-    const defaults = sessionLanguageButtons
-      .filter(btn => btn.dataset.default === 'true')
-      .map(btn => btn.dataset.lang)
-      .filter(Boolean);
-    if (defaults.length) return defaults;
-    return [];
-  }
-
   function normalizeLanguages(langs) {
     if (!Array.isArray(langs)) return [];
     return langs
@@ -428,7 +419,7 @@ function initTags() {
     const currentVID = vidField ? vidField.value.trim() : (window.currentVID || '').trim();
     
     if (!currentVID) {
-      alert('Please enter a VID before tagging.');
+      alert('Enter a Recording ID before marking an interval.');
       if (vidField) vidField.focus();
       return;
     }
