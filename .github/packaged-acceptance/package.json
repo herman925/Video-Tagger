@@ -1,8 +1,0 @@
-{
-  "name": "video-tagger-disposable-acceptance",
-  "private": true,
-  "dependencies": {
-    "@ffmpeg-installer/win32-x64": "4.1.0",
-    "playwright-core": "1.65.2"
-  }
-}
