@@ -224,4 +224,9 @@ const interfaceMessages = {
   "Enter a Recording ID before marking an interval.": ["標記片段前，請輸入錄製識別碼。", "标记片段前，请输入录制编号。"],
   "A Recording ID is required before exporting.": ["匯出前，請輸入錄製識別碼。", "导出前，请输入录制编号。"],
   "A Recording ID is required before saving the session.": ["儲存工作階段前，請輸入錄製識別碼。", "保存会话前，请输入录制编号。"],
+  "Could not read or update the CSV folder setting: {detail}. Try Use default folder or check your app settings permissions.": ["無法讀取或更新 CSV 資料夾設定：{detail}。請選取「使用預設資料夾」，或檢查應用程式設定的存取權限。", "无法读取或更新 CSV 文件夹设置：{detail}。请选择“使用默认文件夹”，或检查应用设置的访问权限。"],
+  "Could not confirm the CSV save in {detail}. Check for the file before retrying. Reconnect the drive, check write access and free space, or choose a different folder.": ["未能確認 CSV 的儲存結果：{detail}。重試前請先檢查檔案是否已存在。請重新連接磁碟機、檢查寫入權限及可用空間，或選擇其他資料夾。", "未能确认 CSV 的保存结果：{detail}。重试前请先检查文件是否已存在。请重新连接驱动器、检查写入权限及可用空间，或选择其他文件夹。"],
+  "Could not open the isolated YouTube player: {detail}.": ["無法開啟獨立的 YouTube 播放器：{detail}。", "无法打开隔离的 YouTube 播放器：{detail}。"],
+  "{detail} Check the destination or choose another folder.": ["{detail} 請檢查儲存位置或選擇其他資料夾。", "{detail} 请检查保存位置或选择其他文件夹。"],
+  "Choose an ordinary .json file.": ["請選擇一般的 .json 檔案。", "请选择普通的 .json 文件。"],
 };

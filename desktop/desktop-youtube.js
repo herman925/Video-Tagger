@@ -152,17 +152,22 @@
   function command(s, action) {
     if (active !== s) return;
     void invoke('youtube_control', { session: s.session, action }).catch(error => {
-      if (active === s) show(typeof error === 'string' ? error : 'The YouTube player did not respond.');
+      if (active === s) show('{reason}', () => ({ reason: ui.errorMessage(typeof error === 'string' ? error : 'The YouTube player did not respond.') }));
     });
   }
 
   function syncLanguage() {
     const session = active;
     const locale = document.documentElement.lang;
-    if (!session || locale === session.language) return;
+    if (!session || session.languagePending || locale === session.language) return;
+    session.languagePending = true;
     void invoke('youtube_control', { session: session.session, action: { type: 'locale', locale } })
       .then(() => { session.language = locale; })
-      .catch(() => { /* Retry when the child first reports a playback clock. */ });
+      .catch(() => { /* Retry when the child first reports a playback clock. */ })
+      .finally(() => {
+        session.languagePending = false;
+        if (active === session && document.documentElement.lang !== locale) syncLanguage();
+      });
   }
   document.addEventListener('interface-language-change', syncLanguage);
 
@@ -235,7 +240,9 @@
         s.timer = setInterval(() => poll(s), 120);
         void poll(s);
       } catch (error) {
-        if (attempt === openingAttempt) ui.setText(byId('desktop-youtube-open-status'), typeof error === 'string' ? error : 'The YouTube player could not open.');
+        if (attempt === openingAttempt) ui.setText(byId('desktop-youtube-open-status'), '{reason}', () => ({
+          reason: ui.errorMessage(typeof error === 'string' ? error : 'The YouTube player could not open.'),
+        }));
       } finally {
         opening = false;
         button.disabled = local.disabled = false;

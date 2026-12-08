@@ -12,6 +12,20 @@ const ui = (() => {
     return format.replace(/\{(\w+)\}/g, (token, name) => Object.hasOwn(values, name) ? values[name] : token);
   }
 
+  // Native commands also return OS diagnostics and paths embedded in fixed application messages.
+  const diagnosticTemplates = Object.keys(interfaceMessages).filter(key => key.includes('{detail}'));
+  function errorMessage(text) {
+    if (Object.hasOwn(interfaceMessages, text)) return message(text);
+    for (const template of diagnosticTemplates) {
+      const [prefix, suffix] = template.split('{detail}');
+      if (text.startsWith(prefix) && text.endsWith(suffix)) {
+        const detail = text.slice(prefix.length, text.length - suffix.length);
+        return message(template, { detail: message(detail) });
+      }
+    }
+    return text;
+  }
+
   function bind(node, attr, key, values) {
     if (!bindings.has(node)) bindings.set(node, new Map());
     bindings.get(node).set(attr, { key, values });
@@ -83,6 +97,6 @@ const ui = (() => {
       try { localStorage.setItem('vt-interface-language', locale); } catch { /* session still works */ }
     });
   });
-  return Object.freeze({ message, setText, setAttr, setLocale, translateMarkup });
+  return Object.freeze({ message, errorMessage, setText, setAttr, setLocale, translateMarkup });
 })();
 window.VideoTagger.core.i18n = ui;

@@ -96,7 +96,7 @@ function initSaveLoad() {
     } catch (error) {
       if (sameSession()) {
         const detail = typeof error === 'string' ? error : error?.message;
-        showSaveStatus('Could not confirm the session save.{detail}', () => ({ detail: detail ? ' ' + ui.message(detail) : '' }));
+        showSaveStatus('Could not confirm the session save.{detail}', () => ({ detail: detail ? ' ' + ui.errorMessage(detail) : '' }));
       }
     } finally {
       saveBtn.disabled = false;

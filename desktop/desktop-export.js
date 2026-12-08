@@ -14,7 +14,7 @@
     try {
       await action();
     } catch (error) {
-      show(message(error));
+      show('{reason}', () => ({ reason: ui.errorMessage(message(error)) }));
     } finally {
       folderButtons.forEach(button => { button.disabled = false; });
       usingDestination = false;

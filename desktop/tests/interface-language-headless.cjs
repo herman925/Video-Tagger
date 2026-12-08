@@ -85,9 +85,44 @@ async function sessionWorkflow(page) {
   assert.match(referenceCSV.toString(), /Cantonese,English,Mandarin/);
   for (const locale of ['en', 'zh-Hant']) {
     await picker.selectOption(locale);
+    await page.locator('#bench-capture-title').click();
+    await page.keyboard.press('?');
+    assert.ok(await page.locator('#shortcut-help-modal').isVisible());
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Control+ArrowLeft');
+    await page.waitForFunction(() => document.querySelector('video').currentTime === 0);
+    await page.keyboard.press('Alt+ArrowRight');
+    await page.waitForFunction(() => document.querySelector('video').currentTime === 1);
+    await page.keyboard.press('ArrowRight');
+    await page.waitForFunction(() => document.querySelector('video').currentTime === 6);
+    await page.keyboard.press('ArrowLeft');
+    await page.waitForFunction(() => document.querySelector('video').currentTime === 1);
+    await page.keyboard.press('Control+ArrowRight');
+    await page.waitForFunction(() => document.querySelector('video').currentTime === 8);
+    await page.keyboard.press('Control+ArrowLeft');
+    await page.waitForFunction(() => document.querySelector('video').currentTime === 0);
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => !document.querySelector('video').paused);
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => document.querySelector('video').paused);
+    await page.keyboard.press('ArrowRight');
+    await page.waitForFunction(() => document.querySelector('video').currentTime >= 5);
     assert.deepEqual(await downloadBytes(page, '#save-btn'), referenceJSON);
     assert.deepEqual(await downloadBytes(page, '#export-btn'), referenceCSV);
   }
+  // Ordinary English words may also be researchers' literal tag and remark values.
+  saved.tags[0].label = ['Open'];
+  const chooser = page.waitForEvent('filechooser');
+  await page.locator('#load-btn').click();
+  await (await chooser).setFiles({ name: 'fixture.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(saved)) });
+  await page.locator('#tag-list-body .bench-tag-label').filter({ hasText: /^Open$/ }).waitFor();
+  await picker.selectOption('zh-Hans');
+  assert.equal(await page.locator('#tag-list-body .bench-tag-label').innerText(), 'Open');
+  assert.equal(await page.locator('#tag-list-body .bench-remarks').innerText(), 'Keyboard Help');
+  assert.deepEqual(JSON.parse(await downloadBytes(page, '#save-btn')), saved);
+  assert.match((await downloadBytes(page, '#export-btn')).toString(), /Mandarin,Open,Remarks/);
+  await page.setViewportSize({ width: 370, height: 640 });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   console.log('PASS real local media, I / Right / O, editable values and byte-identical JSON and CSV');
 }
 
@@ -114,6 +149,7 @@ async function sessionWorkflow(page) {
       ['bench-init.js', 'desktop-export.js', 'desktop-youtube.js', 'desktop.css'], () => {
         window.__TAURI__ = { core: { async invoke(command) {
           if (command === 'csv_folder') return 'C:/fixture/Open';
+          if (command === 'choose_csv_folder') throw 'Could not read or update the CSV folder setting: fixture detail. Try Use default folder or check your app settings permissions.';
           throw Error('unexpected native command');
         } } };
       });
@@ -125,6 +161,11 @@ async function sessionWorkflow(page) {
     await desktop.locator('#interface-language').selectOption('zh-Hans');
     assert.equal(await desktop.locator('#desktop-youtube-open-status').innerText(), '请输入指向单个 YouTube 视频的 HTTPS 网址。');
     assert.equal(await desktop.locator('#csv-folder').textContent(), 'C:/fixture/Open');
+    await desktop.locator('#local-video-input').setInputFiles(syntheticAudio());
+    await desktop.locator('#choose-csv-folder').click();
+    assert.match(await desktop.locator('#csv-status').innerText(), /无法读取或更新 CSV 文件夹设置：fixture detail/);
+    await desktop.locator('#interface-language').selectOption('zh-Hant');
+    assert.match(await desktop.locator('#csv-status').innerText(), /無法讀取或更新 CSV 資料夾設定：fixture detail/);
     console.log('PASS staged Windows controls and live status switch with simulated native bridge');
     const child = await browser.newContext({ serviceWorkers: 'block' });
     const playerOrigin = 'https://vt-player.invalid';
