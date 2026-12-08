@@ -170,7 +170,13 @@
         else global.plyrInstance.pause();
         player.updateAudioControls('toggle:plyr');
       } else if (videoElement?.currentSrc && (videoElement.paused || videoElement.ended)) {
-        videoElement.play();
+        const source = videoElement.currentSrc;
+        videoElement.play().catch(error => {
+          if (error.name === 'AbortError' || source !== global._currentObjectUrl ||
+              source !== videoElement.currentSrc || videoElement.error) return;
+          const message = document.getElementById('local-playback-error');
+          message.textContent = 'Playback could not start. Try Play again, or use Home to open another file.';
+        });
         player.updateAudioControls('toggle:video');
       } else if (videoElement?.currentSrc) {
         videoElement.pause();
@@ -382,6 +388,7 @@
     const input = document.getElementById('local-video-input');
     if (!input || !videoElement) return;
     const errorMessage = document.getElementById('local-media-error');
+    const playbackError = document.getElementById('local-playback-error');
     const isCurrentLocalSource = () => global._currentObjectUrl && videoElement.src === global._currentObjectUrl;
 
     videoElement.addEventListener('canplay', () => {
@@ -398,11 +405,18 @@
       if (moveFocus) document.getElementById('play-pause-btn')?.focus();
     });
 
+    videoElement.addEventListener('playing', () => {
+      if (isCurrentLocalSource()) playbackError.replaceChildren();
+    });
+
     videoElement.addEventListener('error', () => {
       if (!isCurrentLocalSource() || !input.files.length) return;
       // An error after metadata is also possible. Return to the picker if it
       // happened during loading; otherwise leave an existing session intact.
-      if (document.body.classList.contains('player-active')) return;
+      if (document.body.classList.contains('local-media-active')) {
+        playbackError.textContent = 'Playback could not continue. You can save your tags before using Home to open another file.';
+        return;
+      }
       document.body.classList.remove('local-media-active');
       resetObjectUrl();
       videoElement.removeAttribute('src');
@@ -417,6 +431,7 @@
       const file = input.files[0];
       if (!file) return;
       if (errorMessage) errorMessage.textContent = '';
+      playbackError.replaceChildren();
       document.dispatchEvent(new CustomEvent('video-tagger:clear-session-request', { detail: { reason: 'local-load' } }));
       global.currentVideoSource = file.name;
       document.body.classList.remove('youtube-mode');
