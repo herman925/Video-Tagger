@@ -19,8 +19,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const focus = layout === 'focus';
     body.dataset.layout = layout;
     body.dataset.review = review;
-    reviewToggle.hidden = closeReview.hidden = editorToggle.hidden = !focus;
-    reviewToggle.setAttribute('aria-expanded', String(reviewOpen));
+    closeReview.hidden = editorToggle.hidden = !focus;
+    if (focus) reviewToggle.setAttribute('aria-expanded', String(reviewOpen));
+    else reviewToggle.removeAttribute('aria-expanded');
     editorToggle.setAttribute('aria-expanded', String(editorOpen));
     ui.setText(editorToggle, editorOpen ? 'Collapse draft' : 'Edit draft');
     drawer.hidden = focus && !reviewOpen;
@@ -48,12 +49,12 @@ document.addEventListener('DOMContentLoaded', () => {
   core.setReview = value => {
     if (value !== 'list' && value !== 'summary') return;
     review = value;
-    reviewOpen = layout === 'focus';
+    reviewOpen = true;
     render();
     document.dispatchEvent(new Event('video-tagger:layout-change'));
   };
   reviewToggle.addEventListener('click', () => {
-    reviewOpen = !reviewOpen;
+    reviewOpen = layout !== 'focus' || !reviewOpen;
     render();
     if (reviewOpen) tabs.find(tab => tab.tabIndex === 0).focus();
   });
