@@ -44,7 +44,7 @@ function updateTagSummary() {
   });
 
   if (labelHeader) {
-    labelHeader.textContent = 'Tag';
+    ui.setText(labelHeader, 'Tag');
   }
 }
 

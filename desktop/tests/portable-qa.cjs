@@ -6,6 +6,7 @@ const path = require('node:path');
 const net = require('node:net');
 const { spawn, spawnSync } = require('node:child_process');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const { switchLocalMode } = require('./local-mode-qa.cjs');
 const [exe, mp4, webm, corrupt, out] = process.argv.slice(2).map(p => path.resolve(p));
 const nap = ms => new Promise(r => setTimeout(r, ms));
 const exists = p => fs.stat(p).then(() => true, () => false);
@@ -96,19 +97,17 @@ async function metrics(pid) {
     await l('#local-video-input').setInputFiles(mp4);
     await wait(() => document.querySelector('video').readyState >= 2 && document.body.classList.contains('player-active'));
     await wait(() => !document.querySelector('#choose-csv-folder').disabled);
-    assert.equal(await l('#csv-folder').innerText(), defaultFolder);
+    assert.equal(await l('#csv-status').innerText(), `Spreadsheet folder: ${defaultFolder}`);
     assert.ok(!await exists(defaultFolder));
-    assert.equal(await l('#bench-mode').innerText(), 'Audio only');
+    assert.equal(await l('#bench-mode').innerText(), 'Audio-only — picture hidden');
     assert.equal(await l('#video').evaluate(v => v.checkVisibility({ opacityProperty: true, visibilityProperty: true })), false);
     await l('#play-pause-btn').click();
     await wait(() => document.querySelector('video').currentTime > .5);
+    await switchLocalMode(p, 'video');
+    await switchLocalMode(p, 'audio');
     await l('#play-pause-btn').click();
     evidence.mp4 = await l('#video').evaluate(v => ({ duration: v.duration, decoded: [v.videoWidth, v.videoHeight] }));
-    const password = 'ks2.0';
-    p.on('dialog', d => { void d.accept(d.type() === 'prompt' ? password : undefined).catch(() => {}); });
-    await p.evaluate(key => { const original = window.prompt; window.prompt = () => key; try { document.querySelector('#audio-mode-toggle').click(); } finally { window.prompt = original; } }, password);
-    await wait(() => window.mediaMode === 'video');
-    assert.equal(await l('#video').evaluate(v => v.checkVisibility({ opacityProperty: true, visibilityProperty: true })), true);
+    await switchLocalMode(p, 'video');
     for (const width of [1440, 390]) {
       await c.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
       const result = await p.evaluate(() => {
@@ -144,10 +143,18 @@ async function metrics(pid) {
     await seek(1.25);
     await l('#jump-time-btn').blur();
     await p.keyboard.press('i');
+    await switchLocalMode(p, 'audio');
+    await switchLocalMode(p, 'video');
+    assert.equal(await l('#tag-remarks-input').inputValue(), '試, "quoted"');
+    assert.equal(await l('#vid-input').inputValue(), VID);
+    assert.ok(await l('#end-tag-btn').isEnabled());
     await seek(3.5);
     await l('#jump-time-btn').blur();
     await p.keyboard.press('o');
+    assert.equal(await l('#tag-list-body tr').count(), 0);
+    await l('#add-interval-btn').press('Enter');
     assert.equal(await l('#tag-list-body tr').count(), 1);
+    evidence.localModeSwitch = 'both directions while playing and paused, with a pending interval';
     assert.equal(await l('.timeline-interval').count(), 1);
     await l('#tag-list-body tr').getByRole('button', { name: /Seek to start/ }).press('Enter');
     await wait(() => !document.querySelector('video').seeking && Math.abs(document.querySelector('video').currentTime - 1.25) < .04);
@@ -196,10 +203,31 @@ async function metrics(pid) {
       }), target));
     }
     evidence.seekFrame = delays;
-    await c.send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads });
-    await l('#save-btn').click();
-    const json = path.join(downloads, `${basename}.json`);
-    for (let i = 0; !(await exists(json)) && i < 50; i++) await nap(100);
+    async function chooseNativePath(button, destination, sessionSave = false) {
+      const helper = path.join(__dirname, 'pick-csv-folder.ps1');
+      const picker = spawn('powershell.exe', ['-NoProfile', '-File', helper, '-AppPid', String(current.proc.pid),
+        ...(sessionSave ? ['-SessionSave'] : []), ...(destination ? ['-Folder', destination] : ['-Cancel'])], { windowsHide: true });
+      let logs = '';
+      picker.stdout.on('data', data => { logs += data; });
+      picker.stderr.on('data', data => { logs += data; });
+      await Promise.all([
+        new Promise((resolve, reject) => {
+          picker.on('error', reject);
+          picker.on('close', code => code === 0 ? resolve() : reject(Error(logs)));
+        }),
+        button.evaluate(btn => btn.click()),
+      ]);
+      await wait(id => !document.getElementById(id).disabled, await button.getAttribute('id'));
+    }
+    const save = l('#save-btn');
+    await chooseNativePath(save, null, true);
+    assert.match(await l('#session-save-status').innerText(), /No file selected or saved/);
+    assert.equal(await p.evaluate(() => hasUnsavedChanges), true);
+    assert.deepEqual(await fs.readdir(downloads), []);
+    const json = path.join(downloads, 'first session.json');
+    await chooseNativePath(save, json, true);
+    assert.ok((await l('#session-save-status').innerText()).includes(json));
+    assert.equal(await p.evaluate(() => hasUnsavedChanges), false);
     const content = await fs.readFile(json);
     const session = JSON.parse(content);
     assert.deepEqual(Object.keys(session), ['videoSource', 'vid', 'tags']);
@@ -219,13 +247,11 @@ async function metrics(pid) {
     await wait(() => window._timelineTags.length === 1);
     assert.equal(await l('#vid-input').inputValue(), VID);
     assert.equal(await l('.timeline-interval').count(), 1);
-    await fs.mkdir(path.join(downloads, 'again'));
-    await c.send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: path.join(downloads, 'again') });
-    await l('#save-btn').click();
-    const second = path.join(downloads, 'again', `${basename}.json`);
-    for (let i = 0; !(await exists(second)) && i < 50; i++) await nap(100);
+    const second = path.join(downloads, 'reopened session.json');
+    await chooseNativePath(save, second, true);
+    assert.ok((await l('#session-save-status').innerText()).includes(second));
     assert.deepEqual(await fs.readFile(second), content);
-    evidence.json = { bytes: content.length, byteIdentical: true };
+    evidence.json = { bytes: content.length, byteIdentical: true, canceled: true };
     assert.equal(await p.evaluate(() => !performance.getEntriesByType('resource').some(r => /^https?:/.test(r.name) && !r.name.includes('.localhost/'))), true);
     assert.deepEqual(current.outside, []);
     assert.deepEqual(current.errors, []);
@@ -235,23 +261,9 @@ async function metrics(pid) {
 
     const custom = path.join(out, 'custom CSV 資料');
     await fs.mkdir(custom);
-    async function picker(folder) {
-      const helper = path.join(__dirname, 'pick-csv-folder.ps1');
-      const picker = spawn('powershell.exe', ['-NoProfile', '-File', helper, '-AppPid', String(current.proc.pid), ...(folder ? ['-Folder', folder] : ['-Cancel'])], { windowsHide: true });
-      let logs = '';
-      picker.stdout.on('data', data => { logs += data; });
-      picker.stderr.on('data', data => { logs += data; });
-      const done = new Promise((resolve, reject) => {
-        picker.on('error', reject);
-        picker.on('close', code => code === 0 ? resolve() : reject(Error(logs)));
-      });
-      done.catch(() => {});
-      await current.page.locator('#choose-csv-folder').evaluate(btn => btn.click());
-      await done;
-      await current.page.waitForFunction(() => !document.querySelector('#choose-csv-folder').disabled);
-    }
+    const picker = (folder) => chooseNativePath(l('#choose-csv-folder'), folder);
     await picker(null);
-    assert.equal(await l('#csv-folder').innerText(), defaultFolder);
+    assert.equal(await l('#csv-status').innerText(), `Spreadsheet folder: ${defaultFolder}`);
     evidence.pickerCancel = true;
     if (process.env.QA_SEED_CUSTOM_FOLDER === "1") {
       await current.stop();
@@ -260,7 +272,7 @@ async function metrics(pid) {
       evidence.pickerConfirm = "Not tested; preference seeded for the separate restart/write/reset checks";
     } else {
       await picker(custom);
-      assert.equal(await l("#csv-folder").innerText(), custom);
+      assert.equal(await l('#csv-status').innerText(), `Spreadsheet folder: ${custom}`);
       evidence.pickerConfirm = true;
       await current.stop();
     }
@@ -268,7 +280,7 @@ async function metrics(pid) {
     const p2 = current.page;
     await p2.locator('#local-video-input').setInputFiles(mp4);
     await p2.waitForFunction(() => document.body.classList.contains('player-active'));
-    await p2.waitForFunction(folder => document.querySelector('#csv-folder').textContent === folder, custom);
+    await p2.waitForFunction(folder => document.querySelector('#csv-status').textContent === `Spreadsheet folder: ${folder}`, custom);
     evidence.customPersistence = true;
     const load2 = p2.waitForEvent('filechooser');
     p2.on('dialog', d => { void d.accept().catch(() => {}); });
@@ -280,6 +292,15 @@ async function metrics(pid) {
     await p2.waitForFunction(dest => document.querySelector("#csv-status").textContent === `Saved CSV to ${dest}`, customFile);
     assert.deepEqual(await fs.readFile(customFile), csv);
     evidence.customCsv = { bytes: csv.length, byteIdentical: true };
+    const workbookPath = path.join(custom, `${basename}.xlsx`);
+    await p2.locator('#export-xlsx-btn').click();
+    await p2.waitForFunction(dest => document.querySelector('#csv-status').textContent === `Saved Excel workbook to ${dest}`, workbookPath);
+    const workbook = await fs.readFile(workbookPath);
+    assert.equal(workbook.readUInt32LE(0), 0x04034b50);
+    assert.equal(workbook.readUInt32LE(workbook.length - 22), 0x06054b50);
+    assert.ok(workbook.includes(Buffer.from('xl/worksheets/sheet1.xml')));
+    assert.deepEqual(await fs.readFile(customFile), csv);
+    evidence.customXlsx = { bytes: workbook.length, savedPath: workbookPath };
     const moved = path.join(out, 'preserved-custom-exports');
     await fs.rename(custom, moved);
     await p2.locator('#export-btn').click();
@@ -289,7 +310,7 @@ async function metrics(pid) {
     assert.equal((await fs.readdir(defaultFolder)).length, 2);
     evidence.unavailableCustom = { actionable: true, notRecreated: true, noDefaultFallback: true };
     await p2.locator('#reset-csv-folder').click();
-    await p2.waitForFunction(folder => document.querySelector('#csv-folder').textContent === folder, defaultFolder);
+    await p2.waitForFunction(folder => document.querySelector('#csv-status').textContent === `Spreadsheet folder: ${folder}`, defaultFolder);
     evidence.reset = true;
   } catch (e) {
     evidence.error = e.stack;

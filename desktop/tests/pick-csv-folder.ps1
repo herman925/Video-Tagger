@@ -1,4 +1,4 @@
-param([Parameter(Mandatory = $true)][int]$AppPid, [string]$Folder, [switch]$Cancel)
+param([Parameter(Mandatory = $true)][int]$AppPid, [string]$Folder, [switch]$Cancel, [switch]$SessionSave)
 $ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition @'
 using System;
@@ -42,18 +42,19 @@ public static class PickerWindows {
 }
 '@
 $hwnd = [IntPtr]::Zero
+$title = if ($SessionSave) { 'Save Video Tagger session' } else { 'Choose the spreadsheet export folder' }
 for ($i = 0; $i -lt 40; $i++) {
-    $hwnd = [PickerWindows]::Find($AppPid, 'Choose the CSV export folder')
+    $hwnd = [PickerWindows]::Find($AppPid, $title)
     if ($hwnd -ne [IntPtr]::Zero) { break }
     Start-Sleep -Milliseconds 200
 }
-if ($hwnd -eq [IntPtr]::Zero) { throw 'Native CSV folder picker not detected by Win32 window enumeration.' }
+if ($hwnd -eq [IntPtr]::Zero) { throw "Native dialog '$title' was not detected." }
 if ($Cancel) {
     if (![PickerWindows]::PostMessage($hwnd, 0x111, [IntPtr]2, [IntPtr]::Zero)) { throw 'Picker Cancel failed.' }
     return
 }
 $editHwnd = [PickerWindows]::FolderEdit($hwnd)
-if ($editHwnd -eq [IntPtr]::Zero) { throw 'Native Folder edit box not found.' }
+if ($editHwnd -eq [IntPtr]::Zero) { throw "The path field in '$title' was not found." }
 [void][PickerWindows]::SendMessage($editHwnd, 0xC, [IntPtr]::Zero, $Folder)
 $select = [PickerWindows]::GetDlgItem($hwnd, 1)
 if ($select -eq [IntPtr]::Zero -or ![PickerWindows]::PostMessage($hwnd, 0x111, [IntPtr]1, $select)) { throw 'Picker confirmation failed.' }

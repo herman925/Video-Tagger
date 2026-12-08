@@ -55,7 +55,7 @@
     const duration = getActiveDuration(video);
     if (!Array.isArray(tagList)) return;
     const hint = document.getElementById('bench-timeline-hint');
-    if (hint) hint.textContent = tagList.length ? 'Select an interval to jump to its start.' : 'Marked intervals will appear here.';
+    if (hint) ui.setText(hint, tagList.length ? 'Select an interval to jump to its start.' : 'Marked intervals will appear here.');
 
     if (!duration) return;
     const sortedTags = [...tagList].sort((a, b) => a.start - b.start);
@@ -74,21 +74,22 @@
       bar.style.left = `${Math.min(left, 100 - width)}%`;
       bar.style.width = `${width}%`;
       bar.title = `${tag.start.toFixed(3)} - ${tag.end.toFixed(3)}\n${tag.label}`;
-      bar.setAttribute('aria-label', `Jump to ${tag.start.toFixed(3)}: ${tag.label}`);
+      ui.setAttr(bar, 'aria-label', 'Jump to {time}: {label}', { time: tag.start.toFixed(3), label: tag.label });
       bar.dataset.tagIdx = idx.toString();
       timeline.appendChild(bar);
     });
 
+    const seek = time => {
+      const yt = global.ytPlayer;
+      if (yt?.seekFromWorkspace) return yt.seekFromWorkspace(time);
+      if (yt) yt.seekTo(time, true);
+      else if (video) video.currentTime = time;
+      return false;
+    };
     timeline.onclick = (event) => {
       if (event.target.classList.contains('timeline-interval')) {
         const clickedTagStart = sortedTags[Number(event.target.dataset.tagIdx)]?.start;
-        if (Number.isFinite(clickedTagStart)) {
-          if (global.ytPlayer) {
-            global.ytPlayer.seekTo(clickedTagStart, true);
-          } else if (video) {
-            video.currentTime = clickedTagStart;
-          }
-        }
+        if (Number.isFinite(clickedTagStart)) seek(clickedTagStart);
         return;
       }
 
@@ -99,12 +100,7 @@
       const overlapping = sortedTags.filter(tag => tag.start <= time && tag.end >= time);
       if (overlapping.length === 0) return;
       if (overlapping.length === 1) {
-        const targetTag = overlapping[0];
-        if (global.ytPlayer) {
-          global.ytPlayer.seekTo(targetTag.start, true);
-        } else if (video) {
-          video.currentTime = targetTag.start;
-        }
+        seek(overlapping[0].start);
         return;
       }
 
@@ -119,13 +115,8 @@
         item.type = 'button';
         item.textContent = `${tag.label} (${tag.start.toFixed(2)}s)`;
         item.onclick = (ev) => {
-          if (global.ytPlayer) {
-            global.ytPlayer.seekTo(tag.start, true);
-          } else if (video) {
-            video.currentTime = tag.start;
-          }
           menu.remove();
-          timeline.querySelector('.timeline-interval')?.focus({ preventScroll: true });
+          if (!seek(tag.start)) timeline.querySelector('.timeline-interval')?.focus({ preventScroll: true });
           ev.stopPropagation();
         };
         menu.appendChild(item);
@@ -157,7 +148,7 @@
     dot.className = 'timeline-start-dot';
     const left = (startTime / duration) * 100;
     dot.style.left = `${Math.min(left, 99.7)}%`;
-    dot.title = `Start Tag: ${startTime.toFixed(3)}s`;
+    ui.setAttr(dot, 'title', 'Start Tag: {time}s', { time: startTime.toFixed(3) });
     dot.id = 'timeline-start-dot';
     timeline.appendChild(dot);
   }

@@ -36,18 +36,19 @@ Open a supported local video or audio file. Picture is hidden by default;
 use the existing video mode control to show it. This does not disable video
 decoding. The available codecs depend on Windows and WebView2.
 
-Export CSV needs a VID and at least one interval. By default, it saves to
+Export Excel (.xlsx) and Export CSV need a VID and at least one interval. Both save to
 %USERPROFILE%\Video Tagger\Exports, created on the first successful write attempt.
 Use Choose folder to remember a different folder; Use default folder resets the
 choice without moving files. Exports with the same name get a numbered suffix.
 A missing custom folder does not redirect exports to the default. The app shows
-the full saved path or an error with suggested next steps. CSV is not autosave.
+the full saved path or an error with suggested next steps. Use Save session to keep editing later.
 
-Use Save session and Load session for the separate JSON workflow. Load restores
-tags and metadata, not the media file itself. Save your work before going Home
-or changing media; the existing session-discard behavior has not changed.
+Use Save session to choose a location for the editable JSON file. The app shows
+the full path after saving. To resume, open the recording, then choose Load
+session and select that JSON file to restore your tags, times, and remarks.
+Save your work before going Home or changing media.
 
-The CSV directory setting lives in %APPDATA%\com.videotagger.desktop.
+The shared spreadsheet directory setting lives in %APPDATA%\com.videotagger.desktop.
 WebView2 stores its local profile (including theme) under
 %LOCALAPPDATA%\com.videotagger.desktop by default. Removing the portable folder
 does not remove settings or exports.

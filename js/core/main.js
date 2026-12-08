@@ -2,12 +2,14 @@
 
 const ADMIN_PASSWORD = 'ks2.0';
 let hasUnsavedChanges = false;
-window.markDirty = () => { hasUnsavedChanges = true; };
-window.markSaved = () => { hasUnsavedChanges = false; };
+let sessionRevision = 0;
+window.getSessionRevision = () => sessionRevision;
+window.markDirty = () => { sessionRevision++; hasUnsavedChanges = true; };
+window.markSaved = () => { sessionRevision++; hasUnsavedChanges = false; };
 // Warn user if they attempt to close with unsaved changes
 window.addEventListener('beforeunload', e => {
-  if (!hasUnsavedChanges) return;
-  const msg = 'You have unsaved changes. Press Cancel to return and click Save to preserve your tags, or press Leave to discard changes and close.';
+  if (!hasUnsavedChanges && !window.hasIntervalDraft?.()) return;
+  const msg = ui.message('You have unsaved changes. Add or cancel any draft before saving your session.');
   e.preventDefault();
   e.returnValue = msg;
   return msg;
@@ -43,13 +45,13 @@ document.addEventListener('DOMContentLoaded', () => {
     if (toggleBtn) {
       const iconSpan = toggleBtn.querySelector('.material-symbols-outlined');
       if (iconSpan) iconSpan.textContent = iconText;
-      toggleBtn.setAttribute('aria-label', `Switch to ${theme.value === 'dark' ? 'light' : 'dark'} mode`);
+      ui.setAttr(toggleBtn, 'aria-label', theme.value === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
     }
     
     if (toggleBtnHeader) {
       const iconSpan = toggleBtnHeader.querySelector('.material-symbols-outlined');
       if (iconSpan) iconSpan.textContent = iconText;
-      toggleBtnHeader.setAttribute('aria-label', `Switch to ${theme.value === 'dark' ? 'light' : 'dark'} mode`);
+      ui.setAttr(toggleBtnHeader, 'aria-label', theme.value === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
     }
   }
   function setPreference() {
@@ -92,93 +94,24 @@ document.addEventListener('DOMContentLoaded', () => {
   if (remarksInput) remarksInput.disabled = true;
   sessionLanguageButtons.forEach(btn => { btn.disabled = true; btn.setAttribute('aria-disabled', 'true'); });
 
+  let recordingIdIsExplicit = Boolean(vidInput?.value);
+  videoTaggerCore.keepRecordingId = () => { recordingIdIsExplicit = true; };
+  videoTaggerCore.suggestRecordingId = (kind, name) => {
+    if (!vidInput || recordingIdIsExplicit) return;
+    // File.name is normally a basename; strip either path separator defensively.
+    const basename = name.split(/[\\/]/).pop();
+    const stem = kind === 'local' ? basename.replace(/^(.+)\.[^.]+$/, '$1') : basename;
+    vidInput.value = stem.trim();
+    window.currentVID = vidInput.value;
+  };
+
   if (vidInput) {
     window.currentVID = vidInput.value.trim();
     vidInput.addEventListener('input', () => {
+      videoTaggerCore.keepRecordingId();
       window.currentVID = vidInput.value.trim();
       window.markDirty();
     });
-  }
-
-  sessionLanguageButtons.forEach(btn => {
-    btn.addEventListener('click', () => {
-      window.markDirty();
-    });
-  });
-
-  const taggingGrid = document.getElementById('video-layout');
-  const gridDivider = document.getElementById('grid-divider');
-
-  if (taggingGrid && gridDivider) {
-    let leftPercent = 53;
-    const MIN_PERCENT = 30;
-    const MAX_PERCENT = 70;
-
-    const clamp = (value) => Math.min(MAX_PERCENT, Math.max(MIN_PERCENT, value));
-
-    const applyLayout = (percent) => {
-      leftPercent = clamp(percent);
-      const rightPercent = 100 - leftPercent;
-      taggingGrid.style.setProperty('--left-col', `${leftPercent}%`);
-      taggingGrid.style.setProperty('--left-fr', `${leftPercent}fr`);
-      taggingGrid.style.setProperty('--right-fr', `${rightPercent}fr`);
-      taggingGrid.style.setProperty('--divider-offset', `${leftPercent / 5}px`);
-      gridDivider.setAttribute('aria-valuenow', leftPercent.toFixed(1).replace(/\.0$/, ''));
-    };
-
-    applyLayout(leftPercent);
-
-    const updateFromPointer = (clientX) => {
-      const rect = taggingGrid.getBoundingClientRect();
-      const gap = parseFloat(getComputedStyle(taggingGrid).columnGap) || 0;
-      const available = rect.width - gap;
-      if (available <= 0) return;
-      const percent = ((clientX - rect.left - gap / 2) / available) * 100;
-      applyLayout(percent);
-    };
-
-    let activePointerId = null;
-
-    gridDivider.addEventListener('pointerdown', (event) => {
-      if (event.button !== 0) return;
-      activePointerId = event.pointerId;
-      gridDivider.setPointerCapture(activePointerId);
-      gridDivider.classList.add('dragging');
-      updateFromPointer(event.clientX);
-    });
-
-    gridDivider.addEventListener('pointermove', (event) => {
-      if (activePointerId === null) return;
-      event.preventDefault();
-      updateFromPointer(event.clientX);
-    });
-
-    const endPointerDrag = () => {
-      if (activePointerId === null) return;
-      gridDivider.releasePointerCapture(activePointerId);
-      activePointerId = null;
-      gridDivider.classList.remove('dragging');
-    };
-
-    gridDivider.addEventListener('pointerup', endPointerDrag);
-    gridDivider.addEventListener('pointercancel', endPointerDrag);
-
-    gridDivider.addEventListener('keydown', (event) => {
-      const { key } = event;
-      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(key)) return;
-      event.preventDefault();
-      if (key === 'Home' || key === 'End') {
-        applyLayout(key === 'Home' ? MIN_PERCENT : MAX_PERCENT);
-        return;
-      }
-      const step = event.shiftKey ? 5 : 2;
-      const delta = key === 'ArrowLeft' ? -step : step;
-      applyLayout(leftPercent + delta);
-    });
-  }
-
-  if (remarksInput) {
-    remarksInput.addEventListener('input', window.markDirty);
   }
 
   // No session lock. Controls are available once a video is loaded.
@@ -190,11 +123,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const audioModeToggleBtn = document.getElementById('audio-mode-toggle');
     if (!audioModeToggleBtn) return;
     const isAudio = (window.mediaMode || 'audio') === 'audio';
-    audioModeToggleBtn.textContent = isAudio ? 'Switch to Video Mode' : 'Switch to Audio Mode';
+    ui.setText(audioModeToggleBtn, isAudio ? 'Switch to Video Mode' : 'Switch to Audio Mode');
     audioModeToggleBtn.setAttribute('aria-pressed', String(isAudio));
-    audioModeToggleBtn.setAttribute('aria-label', isAudio ? 'Switch to video mode' : 'Switch to audio mode');
+    ui.setAttr(audioModeToggleBtn, 'aria-label', isAudio ? 'Switch to video mode' : 'Switch to audio mode');
     const modeLabel = document.getElementById('bench-mode');
-    if (modeLabel) modeLabel.textContent = isAudio ? 'Audio only' : 'Video';
+    ui.setText(modeLabel, isAudio ? 'Audio-only — picture hidden' : 'Video mode');
   };
   updateAudioModeToggle();
   window.updateAudioModeToggle = updateAudioModeToggle;
@@ -203,8 +136,8 @@ document.addEventListener('DOMContentLoaded', () => {
     controlsToggleBtn.addEventListener('click', () => {
       const collapsed = controlsColumn.classList.toggle('controls-collapsed');
       controlsToggleBtn.setAttribute('aria-expanded', String(!collapsed));
-      controlsToggleBtn.textContent = collapsed ? 'Expand' : 'Collapse';
-      controlsToggleBtn.setAttribute('aria-label', collapsed ? 'Expand control panel' : 'Collapse control panel');
+      ui.setText(controlsToggleBtn, collapsed ? 'Expand' : 'Collapse');
+      ui.setAttr(controlsToggleBtn, 'aria-label', collapsed ? 'Expand control panel' : 'Collapse control panel');
       if (typeof document !== 'undefined' && document.body) {
         document.body.classList.toggle('sidecar-collapsed', collapsed);
       }
@@ -288,7 +221,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (iconSpan) {
         iconSpan.textContent = 'play_arrow';
       }
-      elements.audioToggleBtn.setAttribute('aria-label', 'Play audio');
+      ui.setAttr(elements.audioToggleBtn, 'aria-label', 'Play audio');
     }
     if (elements.audioStatus) {
       elements.audioStatus.textContent = '00:00 / 00:00';
@@ -316,8 +249,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if (controlsToggleNode) {
       controlsToggleNode.setAttribute('aria-expanded', 'true');
-      controlsToggleNode.textContent = 'Collapse';
-      controlsToggleNode.setAttribute('aria-label', 'Collapse control panel');
+      ui.setText(controlsToggleNode, 'Collapse');
+      ui.setAttr(controlsToggleNode, 'aria-label', 'Collapse control panel');
     }
     if (typeof document !== 'undefined' && document.body) {
       document.body.classList.remove('sidecar-collapsed');
@@ -341,7 +274,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (startTagBtn) {
       startTagBtn.disabled = true;
-      startTagBtn.textContent = 'Mark Start';
+      ui.setText(startTagBtn, 'Mark Start');
     }
     if (endTagBtn) endTagBtn.disabled = true;
     if (remarksInput) {
@@ -410,6 +343,7 @@ document.addEventListener('DOMContentLoaded', () => {
       clearTaggingSession('home');
 
       if (vidInput) {
+        recordingIdIsExplicit = false;
         vidInput.value = '';
         window.currentVID = '';
       }
@@ -419,6 +353,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (localVideoInput) {
         localVideoInput.value = '';
         document.getElementById('local-media-error')?.replaceChildren();
+        document.getElementById('local-playback-error')?.replaceChildren();
       }
       if (noVideoMsg) {
         noVideoMsg.style.display = '';
@@ -456,7 +391,7 @@ document.addEventListener('DOMContentLoaded', () => {
           btn.disabled = true;
           btn.setAttribute('aria-disabled', 'true');
         });
-        if (startTagBtn) startTagBtn.textContent = 'Mark Start'; // Reset text
+        if (startTagBtn) ui.setText(startTagBtn, 'Mark Start'); // Reset text
         // Clear tags and timeline? Might be needed depending on desired UX
         window._timelineTags = [];
         if (window.updateTimelineMarkers) window.updateTimelineMarkers([]);
@@ -464,21 +399,23 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // Simple password prompt for mode switching
   const audioModeToggleBtn = document.getElementById('audio-mode-toggle');
   if (audioModeToggleBtn) {
     audioModeToggleBtn.addEventListener('click', () => {
-      const password = prompt('Enter password to switch mode:');
-      if (password === ADMIN_PASSWORD) {
-        window.mediaMode = (window.mediaMode === 'audio') ? 'video' : 'audio';
-        if (typeof window.applyMediaMode === 'function') {
-          window.applyMediaMode();
+      const readyLocalMedia = document.body.classList.contains('local-media-active') && !window.ytPlayer;
+      if (!readyLocalMedia) {
+        const password = prompt(ui.message('Enter password to switch mode:'));
+        if (password !== ADMIN_PASSWORD) {
+          if (password !== null) alert(ui.message('Incorrect password.'));
+          return;
         }
-        if (typeof window.updateAudioModeToggle === 'function') {
-          window.updateAudioModeToggle();
-        }
-      } else if (password !== null) {
-        alert('Incorrect password.');
+      }
+      window.mediaMode = (window.mediaMode === 'audio') ? 'video' : 'audio';
+      if (typeof window.applyMediaMode === 'function') {
+        window.applyMediaMode();
+      }
+      if (typeof window.updateAudioModeToggle === 'function') {
+        window.updateAudioModeToggle();
       }
     });
   }

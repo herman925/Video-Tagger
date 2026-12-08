@@ -141,12 +141,13 @@
     }
   }
 
-  function createPollingInterval() {
+  function createPollingInterval(onPoll) {
     if (global._ytTimeInterval) {
       clearInterval(global._ytTimeInterval);
     }
     global._ytTimeInterval = setInterval(() => {
       if (!global.ytPlayer) return;
+      onPoll();
       player.updateAudioControls('yt:poll');
     }, 250);
   }
@@ -198,6 +199,7 @@
 
     const origin = resolvePlayerOrigin();
     const playerVars = {
+      hl: document.documentElement.lang,
       playsinline: 1,
       modestbranding: 1,
       rel: 0,
@@ -211,6 +213,14 @@
       console.warn('[video.js] YouTube origin could not be determined; postMessage handshakes may be blocked.');
     }
 
+    let awaitingRecordingId = true;
+    function suggestWhenPlayable(target, state) {
+      if (!awaitingRecordingId || target !== global.ytPlayer) return;
+      if ([1, 2, 5].includes(state ?? target.getPlayerState()) && target.getDuration() > 0) {
+        awaitingRecordingId = false;
+        root.core.suggestRecordingId('youtube', videoId);
+      }
+    }
     try {
       global.ytPlayer = new YT.Player(mountId, {
         width: '100%',
@@ -220,13 +230,18 @@
         playerVars,
         events: {
           onReady(event) {
+            if (event.target !== global.ytPlayer) return;
             fireOnReady(event);
-            createPollingInterval();
+            createPollingInterval(() => suggestWhenPlayable(event.target));
           },
           onStateChange(event) {
+            if (event.target !== global.ytPlayer) return;
+            suggestWhenPlayable(event.target, event.data);
             fireOnStateChange(event);
           },
           onError(event) {
+            if (event.target !== global.ytPlayer) return;
+            awaitingRecordingId = false;
             console.warn('[video.js] yt:error', event?.data, {
               origin,
               detail: event
