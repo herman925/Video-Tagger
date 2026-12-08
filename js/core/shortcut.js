@@ -17,7 +17,7 @@ function showShortcutTooltip(message) {
     tooltip.style.boxShadow = '0 2px 8px rgba(0,0,0,0.2)';
     document.body.appendChild(tooltip);
   }
-  tooltip.textContent = message;
+  ui.setText(tooltip, message);
   tooltip.style.display = 'block';
   clearTimeout(tooltip._timeout);
   tooltip._timeout = setTimeout(() => {

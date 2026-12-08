@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod csv_file;
+mod interface_language;
 mod session_file;
 mod youtube;
 
@@ -79,7 +80,7 @@ async fn reset_csv_folder(state: State<'_, Destinations>) -> Result<PathBuf, Str
 }
 
 #[tauri::command]
-async fn choose_csv_folder(window: WebviewWindow, state: State<'_, Destinations>) -> Result<Option<PathBuf>, String> {
+async fn choose_csv_folder(window: WebviewWindow, locale: Option<interface_language::Locale>, state: State<'_, Destinations>) -> Result<Option<PathBuf>, String> {
     let _busy = state.begin()?;
     let (prefs, default) = (state.prefs.clone(), state.default.clone());
     let initial = io_task({
@@ -91,7 +92,7 @@ async fn choose_csv_folder(window: WebviewWindow, state: State<'_, Destinations>
                 if matches!(p.kind(), std::path::Prefix::Disk(_))) && current.is_dir()).then_some(current))
         }
     }).await?;
-    let mut picker = rfd::AsyncFileDialog::new().set_parent(&window).set_title("Choose the CSV export folder");
+    let mut picker = rfd::AsyncFileDialog::new().set_parent(&window).set_title(locale.unwrap_or_default().text("Choose the CSV export folder", "選擇 CSV 匯出資料夾", "选择 CSV 导出文件夹"));
     if let Some(initial) = initial { picker = picker.set_directory(initial); }
     let Some(selection) = picker.pick_folder().await else { return Ok(None); };
     let path = selection.path().to_owned();

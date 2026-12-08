@@ -21,7 +21,8 @@ function workbench({ showSaveFilePicker, saveSession, rejectDownload } = {}) {
     assert.equal(command, 'save_session_json');
     return saveSession(args);
   } } };
-  const status = { textContent: '' };
+  const statusText = { nodeType: 3, data: '' };
+  const status = { firstChild: statusText, childNodes: [statusText], get textContent() { return statusText.data; } };
   const handlers = {};
   const button = id => ({ addEventListener: (type, callback) => { handlers[id] = callback; } });
   const vidInput = { value: '' };
@@ -29,6 +30,7 @@ function workbench({ showSaveFilePicker, saveSession, rejectDownload } = {}) {
   const downloads = [];
   let fileToLoad;
   const document = Object.assign(new EventTarget(), {
+    documentElement: { lang: 'en' },
     getElementById: id => ids[id],
     createElement: tag => ({
       addEventListener(type, fn) { this[`on${type}`] = fn; },
@@ -45,10 +47,10 @@ function workbench({ showSaveFilePicker, saveSession, rejectDownload } = {}) {
     body: { appendChild() {} },
   });
   const alerts = [];
-  const context = vm.createContext({ window, document, URL, Blob, setTimeout, alert: msg => alerts.push(msg),
+  const context = vm.createContext({ window, document, URL, Blob, setTimeout, Node: { TEXT_NODE: 3 }, alert: msg => alerts.push(msg),
     FileReader: class { readAsText(file) { this.onload({ target: { result: file } }); } },
   });
-  vm.runInContext(`${core}\n${saveScript}\ninitSaveLoad();`, context);
+  vm.runInContext(`${read('js/core/namespace.js')}\n${read('js/core/messages.js')}\n${read('js/core/i18n.js')}\n${core}\n${saveScript}\ninitSaveLoad();`, context);
   window.markDirty();
   return { window, status, downloads, alerts, save: handlers.save,
     load(text) { fileToLoad = text; handlers.load(); },

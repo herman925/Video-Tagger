@@ -18,11 +18,11 @@ function initExport() {
     const videoSource = window.currentVideoSource || '';
     const vid = (window.currentVID || '').trim();
     if (!tags.length) {
-      alert('No tags to export!');
+      alert(ui.message('No tags to export!'));
       return;
     }
     if (!vid) {
-      alert('VID is required before exporting.');
+      alert(ui.message('VID is required before exporting.'));
       return;
     }
     console.log('Export process started.'); // Log export start

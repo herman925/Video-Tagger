@@ -48,10 +48,15 @@
         <h1 class="brand-title">Video Tagger</h1>
       </div>
       <div class="app-actions">
+        <select id="interface-language" aria-label="Interface language" title="Interface language">
+          <option value="en" lang="en">English</option>
+          <option value="zh-Hant" lang="zh-Hant">繁體中文</option>
+          <option value="zh-Hans" lang="zh-Hans">简体中文</option>
+        </select>
         <button class="icon-btn" type="button" aria-label="Home" title="Home" data-home-trigger>
           <svg class="bench-icon" aria-hidden="true"><use href="#bench-home"/></svg>
         </button>
-        <button class="icon-btn" type="button" aria-label="Keyboard Help" title="Keyboard Help">
+        <button class="icon-btn" type="button" aria-label="Keyboard Help" title="Keyboard Help" data-keyboard-help>
           <svg class="bench-icon" aria-hidden="true"><use href="#bench-help"/></svg>
         </button>
         <button class="icon-btn" id="theme-toggle-header" type="button" aria-label="Toggle theme" title="Toggle theme">
@@ -73,7 +78,8 @@
           <div class="hero-card">
             <div class="hero-field">
               <label class="hero-label" for="local-video-input">Load Local Video</label>
-              <div class="file-input-wrapper">
+              <div class="file-input-wrapper localized-file-input">
+                <span id="local-file-caption" aria-hidden="true">Choose file</span>
                 <input type="file" id="local-video-input" accept="video/*" aria-describedby="local-media-error" />
               </div>
               <p id="local-media-error" class="local-media-error" role="alert"></p>
@@ -244,6 +250,8 @@
     </section>
   </div>
   <script src="js/core/namespace.js"></script>
+  <script src="js/core/messages.js"></script>
+  <script src="js/core/i18n.js"></script>
   <script src="js/player/state.js"></script>
   <script src="js/player/dom.js"></script>
   <script src="audioControls.js"></script>

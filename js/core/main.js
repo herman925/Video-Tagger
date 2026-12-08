@@ -45,13 +45,13 @@ document.addEventListener('DOMContentLoaded', () => {
     if (toggleBtn) {
       const iconSpan = toggleBtn.querySelector('.material-symbols-outlined');
       if (iconSpan) iconSpan.textContent = iconText;
-      toggleBtn.setAttribute('aria-label', `Switch to ${theme.value === 'dark' ? 'light' : 'dark'} mode`);
+      ui.setAttr(toggleBtn, 'aria-label', theme.value === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
     }
     
     if (toggleBtnHeader) {
       const iconSpan = toggleBtnHeader.querySelector('.material-symbols-outlined');
       if (iconSpan) iconSpan.textContent = iconText;
-      toggleBtnHeader.setAttribute('aria-label', `Switch to ${theme.value === 'dark' ? 'light' : 'dark'} mode`);
+      ui.setAttr(toggleBtnHeader, 'aria-label', theme.value === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
     }
   }
   function setPreference() {
@@ -192,11 +192,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const audioModeToggleBtn = document.getElementById('audio-mode-toggle');
     if (!audioModeToggleBtn) return;
     const isAudio = (window.mediaMode || 'audio') === 'audio';
-    audioModeToggleBtn.textContent = isAudio ? 'Switch to Video Mode' : 'Switch to Audio Mode';
+    ui.setText(audioModeToggleBtn, isAudio ? 'Switch to Video Mode' : 'Switch to Audio Mode');
     audioModeToggleBtn.setAttribute('aria-pressed', String(isAudio));
-    audioModeToggleBtn.setAttribute('aria-label', isAudio ? 'Switch to video mode' : 'Switch to audio mode');
+    ui.setAttr(audioModeToggleBtn, 'aria-label', isAudio ? 'Switch to video mode' : 'Switch to audio mode');
     const modeLabel = document.getElementById('bench-mode');
-    if (modeLabel) modeLabel.textContent = isAudio ? 'Audio only' : 'Video';
+    if (modeLabel) ui.setText(modeLabel, isAudio ? 'Audio only' : 'Video');
   };
   updateAudioModeToggle();
   window.updateAudioModeToggle = updateAudioModeToggle;
@@ -205,8 +205,8 @@ document.addEventListener('DOMContentLoaded', () => {
     controlsToggleBtn.addEventListener('click', () => {
       const collapsed = controlsColumn.classList.toggle('controls-collapsed');
       controlsToggleBtn.setAttribute('aria-expanded', String(!collapsed));
-      controlsToggleBtn.textContent = collapsed ? 'Expand' : 'Collapse';
-      controlsToggleBtn.setAttribute('aria-label', collapsed ? 'Expand control panel' : 'Collapse control panel');
+      ui.setText(controlsToggleBtn, collapsed ? 'Expand' : 'Collapse');
+      ui.setAttr(controlsToggleBtn, 'aria-label', collapsed ? 'Expand control panel' : 'Collapse control panel');
       if (typeof document !== 'undefined' && document.body) {
         document.body.classList.toggle('sidecar-collapsed', collapsed);
       }
@@ -290,7 +290,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (iconSpan) {
         iconSpan.textContent = 'play_arrow';
       }
-      elements.audioToggleBtn.setAttribute('aria-label', 'Play audio');
+      ui.setAttr(elements.audioToggleBtn, 'aria-label', 'Play audio');
     }
     if (elements.audioStatus) {
       elements.audioStatus.textContent = '00:00 / 00:00';
@@ -318,8 +318,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if (controlsToggleNode) {
       controlsToggleNode.setAttribute('aria-expanded', 'true');
-      controlsToggleNode.textContent = 'Collapse';
-      controlsToggleNode.setAttribute('aria-label', 'Collapse control panel');
+      ui.setText(controlsToggleNode, 'Collapse');
+      ui.setAttr(controlsToggleNode, 'aria-label', 'Collapse control panel');
     }
     if (typeof document !== 'undefined' && document.body) {
       document.body.classList.remove('sidecar-collapsed');
@@ -343,7 +343,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (startTagBtn) {
       startTagBtn.disabled = true;
-      startTagBtn.textContent = 'Mark Start';
+      ui.setText(startTagBtn, 'Mark Start');
     }
     if (endTagBtn) endTagBtn.disabled = true;
     if (remarksInput) {
@@ -458,7 +458,7 @@ document.addEventListener('DOMContentLoaded', () => {
           btn.disabled = true;
           btn.setAttribute('aria-disabled', 'true');
         });
-        if (startTagBtn) startTagBtn.textContent = 'Mark Start'; // Reset text
+        if (startTagBtn) ui.setText(startTagBtn, 'Mark Start'); // Reset text
         // Clear tags and timeline? Might be needed depending on desired UX
         window._timelineTags = [];
         if (window.updateTimelineMarkers) window.updateTimelineMarkers([]);
@@ -471,9 +471,9 @@ document.addEventListener('DOMContentLoaded', () => {
     audioModeToggleBtn.addEventListener('click', () => {
       const readyLocalMedia = document.body.classList.contains('local-media-active') && !window.ytPlayer;
       if (!readyLocalMedia) {
-        const password = prompt('Enter password to switch mode:');
+        const password = prompt(ui.message('Enter password to switch mode:'));
         if (password !== ADMIN_PASSWORD) {
-          if (password !== null) alert('Incorrect password.');
+          if (password !== null) alert(ui.message('Incorrect password.'));
           return;
         }
       }

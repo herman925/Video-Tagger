@@ -32,24 +32,24 @@
 
   const invoke = window.__TAURI__.core.invoke;
   const byId = id => document.getElementById(id);
-  const show = (message) => { byId('desktop-youtube-status').textContent = message; };
+  const show = (key, values) => ui.setText(byId('desktop-youtube-status'), key, values);
   const tagInputs = () => ['start-tag-btn', 'end-tag-btn', 'tag-remarks-input']
     .map(byId).filter(Boolean);
   let active = null;
   let opening = false;
   let openingAttempt = 0;
 
-  function finish(s, message, close = true) {
+  function finish(s, message, close = true, values) {
     if (active !== s) return;
     stopObserving(s);
     active = null;
-    byId('desktop-youtube-frame-note').textContent = 'YouTube is not playing.';
+    ui.setText(byId('desktop-youtube-frame-note'), 'YouTube is not playing.');
     s.ended = true;
     s.state = 2;
     document.body.classList.add('desktop-youtube-ended');
     tagInputs().forEach(button => { button.disabled = true; });
     document.querySelectorAll('.session-language-pill').forEach(button => { button.disabled = true; });
-    show(message);
+    show(message, values);
     if (close) void invoke('youtube_close', { session: s.session }).catch(() => {});
   }
 
@@ -103,13 +103,13 @@
       const result = await invoke('youtube_snapshot', { session: s.session, frame: rect });
       if (active !== s) return;
       if (result.failure) {
-        finish(s, `${result.failure} Use Home to try another link or open a local file.`, false);
+        finish(s, '{failure} Use Home to try another link or open a local file.', false, () => ({ failure: ui.message(result.failure) }));
         return;
       }
       s.visible = result.visible;
       const note = byId('desktop-youtube-frame-note');
       const instruction = rect ? 'Waiting for the YouTube player…' : 'Keep the full video frame visible to play YouTube.';
-      if (!s.visible && note.textContent !== instruction) note.textContent = instruction;
+      if (!s.visible) ui.setText(note, instruction);
       const hadDuration = s.duration > 0;
       Object.assign(s, { seconds: result.seconds, duration: result.duration, state: result.state });
       if (result.seek === s.pending) s.pending = null;
@@ -118,6 +118,7 @@
         show('YouTube did not confirm the seek. Check the position in the video frame.');
       }
       if (!hadDuration && s.duration) {
+        syncLanguage();
         byId('start-tag-btn').disabled = false;
         if (byId('tag-remarks-input')) byId('tag-remarks-input').disabled = false;
         document.querySelectorAll('.session-language-pill').forEach(button => {
@@ -139,21 +140,26 @@
     });
   }
 
+  function syncLanguage() {
+    if (active && active.duration) command(active, { type: 'locale', locale: document.documentElement.lang });
+  }
+  document.addEventListener('interface-language-change', syncLanguage);
+
   document.addEventListener('DOMContentLoaded', () => {
     byId('desktop-youtube-form').addEventListener('submit', async event => {
       event.preventDefault();
       if (opening || active) return;
       const input = byId('desktop-youtube-url');
       const video = parseLink(input.value);
-      if (!video) { byId('desktop-youtube-open-status').textContent = 'Enter an HTTPS link to one YouTube video.'; return; }
+      if (!video) { ui.setText(byId('desktop-youtube-open-status'), 'Enter an HTTPS link to one YouTube video.'); return; }
       opening = true;
       const attempt = ++openingAttempt;
       const button = byId('desktop-youtube-open');
       const local = byId('local-video-input');
       button.disabled = local.disabled = true;
-      byId('desktop-youtube-open-status').textContent = 'Opening YouTube…';
+      ui.setText(byId('desktop-youtube-open-status'), 'Opening YouTube…');
       try {
-        const session = await invoke('youtube_open', { video });
+        const session = await invoke('youtube_open', { video, locale: document.documentElement.lang });
         if (attempt !== openingAttempt) {
           await invoke('youtube_close', { session });
           return;
@@ -185,7 +191,7 @@
           },
         };
         document.body.classList.add('desktop-youtube');
-        byId('bench-filename').textContent = 'YouTube video';
+        ui.setText(byId('bench-filename'), 'YouTube video');
         byId('bench-kind').textContent = 'YouTube';
         window.showApp();
         window.showPlayer();
@@ -194,8 +200,7 @@
         s.timer = setInterval(() => poll(s), 120);
         void poll(s);
       } catch (error) {
-        if (attempt === openingAttempt) byId('desktop-youtube-open-status').textContent =
-          typeof error === 'string' ? error : 'The YouTube player could not open.';
+        if (attempt === openingAttempt) ui.setText(byId('desktop-youtube-open-status'), typeof error === 'string' ? error : 'The YouTube player could not open.');
       } finally {
         opening = false;
         button.disabled = local.disabled = false;

@@ -55,7 +55,7 @@
     const duration = getActiveDuration(video);
     if (!Array.isArray(tagList)) return;
     const hint = document.getElementById('bench-timeline-hint');
-    if (hint) hint.textContent = tagList.length ? 'Select an interval to jump to its start.' : 'Marked intervals will appear here.';
+    if (hint) ui.setText(hint, tagList.length ? 'Select an interval to jump to its start.' : 'Marked intervals will appear here.');
 
     if (!duration) return;
     const sortedTags = [...tagList].sort((a, b) => a.start - b.start);
@@ -74,7 +74,7 @@
       bar.style.left = `${Math.min(left, 100 - width)}%`;
       bar.style.width = `${width}%`;
       bar.title = `${tag.start.toFixed(3)} - ${tag.end.toFixed(3)}\n${tag.label}`;
-      bar.setAttribute('aria-label', `Jump to ${tag.start.toFixed(3)}: ${tag.label}`);
+      ui.setAttr(bar, 'aria-label', 'Jump to {time}: {label}', { time: tag.start.toFixed(3), label: tag.label });
       bar.dataset.tagIdx = idx.toString();
       timeline.appendChild(bar);
     });
@@ -157,7 +157,7 @@
     dot.className = 'timeline-start-dot';
     const left = (startTime / duration) * 100;
     dot.style.left = `${Math.min(left, 99.7)}%`;
-    dot.title = `Start Tag: ${startTime.toFixed(3)}s`;
+    ui.setAttr(dot, 'title', 'Start Tag: {time}s', { time: startTime.toFixed(3) });
     dot.id = 'timeline-start-dot';
     timeline.appendChild(dot);
   }

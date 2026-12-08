@@ -3,7 +3,7 @@ function initSaveLoad() {
   const saveBtn = document.getElementById('save-btn');
   if (!saveBtn) return;
   const saveStatus = document.getElementById('session-save-status');
-  const showSaveStatus = (text) => { if (saveStatus) saveStatus.textContent = text; };
+  const showSaveStatus = (message, values) => ui.setText(saveStatus, message, values);
   document.addEventListener('video-tagger:session-cleared', () => showSaveStatus(''));
 
   saveBtn.addEventListener('click', async () => {
@@ -13,7 +13,7 @@ function initSaveLoad() {
     const vid = (window.currentVID || '').trim();
 
     if (!vid) {
-      alert('VID is required before saving the session.');
+      alert(ui.message('VID is required before saving the session.'));
       return;
     }
 
@@ -44,7 +44,7 @@ function initSaveLoad() {
     try {
       let destination;
       if (window.__TAURI__?.core?.invoke) {
-        destination = await window.__TAURI__.core.invoke('save_session_json', { filename, text: json });
+        destination = await window.__TAURI__.core.invoke('save_session_json', { filename, text: json, locale: document.documentElement.lang });
         if (destination === null) {
           if (sameSession()) showSaveStatus('No file selected or saved.');
           return;
@@ -54,7 +54,7 @@ function initSaveLoad() {
         try {
           file = await window.showSaveFilePicker({
             suggestedName: filename,
-            types: [{ description: 'Video Tagger session', accept: { 'application/json': ['.json'] } }],
+            types: [{ description: ui.message('Video Tagger session'), accept: { 'application/json': ['.json'] } }],
           });
         } catch (error) {
           if (error?.name !== 'AbortError') throw error;
@@ -78,7 +78,7 @@ function initSaveLoad() {
         document.body.appendChild(link);
         try {
           link.click();
-          showSaveStatus(`Download requested: ${filename}. Check your browser’s Downloads to verify it finished.`);
+          showSaveStatus('Download requested: {filename}. Check your browser’s Downloads to verify it finished.', { filename });
         } finally {
           link.remove();
           setTimeout(() => URL.revokeObjectURL(url), 0);
@@ -89,14 +89,14 @@ function initSaveLoad() {
       if (!sameSession()) return;
       if (window.getSessionRevision() === revision) {
         window.markSaved();
-        showSaveStatus(`Saved session: ${destination}`);
+        showSaveStatus('Saved session: {destination}', { destination });
       } else {
-        showSaveStatus(`Saved earlier session snapshot: ${destination}. Newer edits are still unsaved.`);
+        showSaveStatus('Saved earlier session snapshot: {destination}. Newer edits are still unsaved.', { destination });
       }
     } catch (error) {
       if (sameSession()) {
         const detail = typeof error === 'string' ? error : error?.message;
-        showSaveStatus(`Could not confirm the session save.${detail ? ` ${detail}` : ''}`);
+        showSaveStatus('Could not confirm the session save.{detail}', () => ({ detail: detail ? ' ' + ui.message(detail) : '' }));
       }
     } finally {
       saveBtn.disabled = false;
@@ -134,9 +134,9 @@ function initSaveLoad() {
           if (typeof window.updateTagSummary === 'function') window.updateTagSummary();
           window.markSaved();
           showSaveStatus('');
-          alert('Session loaded!');
+          alert(ui.message('Session loaded!'));
         } catch (err) {
-          alert('Failed to load session: ' + err.message);
+          alert(ui.message('Failed to load session: {reason}', { reason: ui.message(err.message) }));
         }
       };
       reader.readAsText(file);

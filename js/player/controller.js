@@ -108,8 +108,8 @@
     }
     if (controlsToggleBtn) {
       controlsToggleBtn.setAttribute('aria-expanded', 'true');
-      controlsToggleBtn.textContent = 'Collapse';
-      controlsToggleBtn.setAttribute('aria-label', 'Collapse control panel');
+      ui.setText(controlsToggleBtn, 'Collapse');
+      ui.setAttr(controlsToggleBtn, 'aria-label', 'Collapse control panel');
     }
 
     if (videoLoader) videoLoader.style.display = 'none';
@@ -407,14 +407,14 @@
       videoElement.load();
       input.value = '';
       global.currentVideoSource = '';
-      if (errorMessage) errorMessage.textContent = 'This video could not be opened. Try another local video file.';
+      if (errorMessage) ui.setText(errorMessage, 'This video could not be opened. Try another local video file.');
       global.markSaved?.();
     });
 
     input.addEventListener('change', () => {
       const file = input.files[0];
       if (!file) return;
-      if (errorMessage) errorMessage.textContent = '';
+      if (errorMessage) ui.setText(errorMessage, '');
       document.dispatchEvent(new CustomEvent('video-tagger:clear-session-request', { detail: { reason: 'local-load' } }));
       global.currentVideoSource = file.name;
       document.body.classList.remove('youtube-mode');
@@ -425,8 +425,9 @@
   function setBenchSource(name, kind) {
     const filename = document.getElementById('bench-filename');
     const sourceKind = document.getElementById('bench-kind');
-    if (filename) filename.textContent = name;
-    if (sourceKind) sourceKind.textContent = kind;
+    if (kind === 'YouTube') ui.setText(filename, name);
+    else if (filename) filename.textContent = name;
+    if (sourceKind) ui.setText(sourceKind, kind);
   }
 
   function setupYouTubeLoading(videoElement) {
@@ -438,14 +439,14 @@
     loadYoutubeBtn.addEventListener('click', () => {
       const ytUrl = youtubeUrlInput.value.trim();
       if (!ytUrl) {
-        alert('Please enter a YouTube URL.');
+        alert(ui.message('Please enter a YouTube URL.'));
         return;
       }
       console.info('[video.js] YouTube load requested', { url: ytUrl });
       const match = ytUrl.match(/(?:v=|youtu.be\/|embed\/)([\w-]{11})/);
       const videoId = match ? match[1] : null;
       if (!videoId) {
-        alert('Invalid YouTube URL.');
+        alert(ui.message('Invalid YouTube URL.'));
         return;
       }
 
@@ -511,7 +512,7 @@
       const endTagBtn = document.getElementById('end-tag-btn');
       if (startTagBtn) startTagBtn.disabled = true;
       if (endTagBtn) endTagBtn.disabled = true;
-      if (startTagBtn) startTagBtn.textContent = 'Mark Start';
+      if (startTagBtn) ui.setText(startTagBtn, 'Mark Start');
     });
   }
 

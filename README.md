@@ -1,5 +1,7 @@
 # Video Tagger
 
+Choose English, 繁體中文 (Traditional Chinese), or 简体中文 (Simplified Chinese) in the header. The workbench remembers your interface language on this device. You can switch while marking an interval. Shortcut keys, recording IDs, tags, remarks, and the values in session files and exports keep their original form.
+
 Video Tagger lets you mark the start and end of a segment in a recording and add labels, languages, and notes. It was developed for The Education University of Hong Kong's KeySteps@JC programme.
 
 ## Open Video Tagger
