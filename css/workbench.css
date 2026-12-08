@@ -40,6 +40,7 @@
 .bench-source { display: none; }
 .split-bench.player-active { background: var(--bench-bg); color: var(--bench-ink); font-family: 'Segoe UI', system-ui, sans-serif; }
 .split-bench.player-active .app-header { position: static; background: var(--bench-paper); border-color: var(--bench-line); box-shadow: none; }
+html:has(.split-bench.player-active) { scroll-padding-top: 0; }
 .split-bench.player-active .app-header-inner { box-sizing: border-box; width: min(100% - 40px, 1328px); height: 54px; padding: 0; max-width: none; }
 .split-bench.player-active .brand-title { color: var(--bench-ink); font-size: 1rem; }
 .split-bench.player-active .app-actions { gap: 8px; }
@@ -60,19 +61,38 @@
 #session-save-status { flex: 0 0 100%; margin: 0; overflow-wrap: anywhere; }
 #session-save-status:empty { position: absolute; }
 
-/* Two tracks share the width remaining after the gap. The divider stays in that gap. */
+/* Keep the DOM and keyboard order aligned with the stacked workspace. */
 .split-bench.player-active #video-layout {
-  grid-template-columns: minmax(0, var(--left-fr, 53fr)) minmax(0, var(--right-fr, 47fr)) !important;
-  align-items: start;
+  grid-template-columns: minmax(0, 1fr) !important;
   min-height: 0 !important;
-  gap: 20px;
+  gap: 12px;
   margin-bottom: 20px;
 }
-.split-bench #video-section #video-layout :is(.left-column, .right-column) { min-width: 0; padding: 0; gap: 12px; overflow: visible; }
-.split-bench #video-section #video-layout .right-column { padding: 14px; gap: 12px; border-color: var(--bench-line); }
-.split-bench #video-layout .grid-divider { width: 20px; height: min(100%, 30rem); left: calc(var(--left-col, 53%) - var(--divider-offset, 10.6px)); margin: 0; transform: none; touch-action: none; }
-.split-bench #video-layout .grid-divider::before { background: var(--bench-edge); }
-.split-bench #video-layout .grid-divider:hover, .split-bench #video-layout .grid-divider.dragging { background: var(--bench-selected); }
+.split-bench #player-panel { display: grid; align-items: start; gap: 12px; }
+.split-bench #video-player { margin: 0; min-width: 0; }
+.split-bench #youtube-container { min-height: 0; border-radius: inherit; }
+.split-bench.youtube-mode #video-player { min-height: 200px; }
+.split-bench.youtube-mode #youtube-container,
+.split-bench.youtube-mode #youtube-container iframe { min-height: 0; }
+.bench-review { display: grid; gap: 12px; }
+.bench-file-actions { display: grid; gap: 8px; min-width: 0; }
+
+@media (min-width: 891px) {
+  .split-bench #player-panel {
+    grid-template-columns: minmax(0, 3fr) minmax(20rem, 2fr);
+    grid-template-areas: "picture capture" "transport capture" "tools capture";
+    grid-template-rows: auto auto 1fr;
+    column-gap: 20px;
+  }
+  .split-bench #video-player { grid-area: picture; }
+  .bench-transport { grid-area: transport; }
+  .bench-capture { grid-area: capture; }
+  .bench-playback-details { grid-area: tools; }
+  .split-bench.player-active.local-media-active.audio-mode-active:not(.youtube-mode) #player-panel {
+    grid-template-areas: "transport capture" "tools capture";
+    grid-template-rows: auto 1fr;
+  }
+}
 /* Do not apply this to the YouTube iframe or loading placeholder. */
 .split-bench.player-active.local-media-active.audio-mode-active:not(.youtube-mode) #video-player { display: none !important; }
 
@@ -124,11 +144,11 @@
 .bench-capture #open-add-tag-modal-btn { align-self: flex-start; width: auto; }
 .bench-capture .compact-pills { flex-wrap: wrap; gap: 6px; }
 .bench-capture :is(.compact-label, .form-label) { font-size: .8125rem; text-transform: none; letter-spacing: normal; font-weight: 620; color: var(--bench-ink); }
-.bench-capture .control-section { margin: 0; }
+.bench-capture .control-section { margin: 8px 0 0; }
 .bench-capture #tag-remarks-input { min-height: 66px; height: 66px; resize: vertical; }
 
-.split-bench .right-column .table-section, .split-bench .right-column .table-wrapper, .split-bench .right-column .summary-table-wrapper { padding: 0; margin: 0; border: 0; box-shadow: none; border-radius: 0; background: transparent; }
-.split-bench .right-column .table-wrapper { overflow: visible; }
+.split-bench .bench-review .table-section, .split-bench .bench-review .table-wrapper, .split-bench .bench-review .summary-table-wrapper { padding: 0; margin: 0; border: 0; box-shadow: none; border-radius: 0; background: transparent; }
+.split-bench .bench-review .table-wrapper { overflow: visible; }
 .split-bench #tag-list-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: .875rem; margin: 0; }
 .split-bench #tag-list-table thead th { padding: 7px 5px; background: var(--bench-stage); color: var(--bench-muted); text-transform: none; letter-spacing: 0; text-align: start; font-size: .75rem; font-weight: 620; border-block: 1px solid var(--bench-line); overflow-wrap: anywhere; }
 .split-bench #tag-list-table th:first-child { width: 39%; }
@@ -170,17 +190,23 @@
 .split-bench.player-active :is(.app-header,.bench-source,#video-layout) :focus-visible { outline: 2px solid var(--bench-accent); outline-offset: 2px; }
 .split-bench #tag-list-table :focus-visible { outline-offset: -1px; }
 
-@media (min-width: 891px) {
-  .split-bench #video-layout .grid-divider { display: block; }
-}
 @media (max-width: 890px) {
-  .split-bench.player-active #video-layout { grid-template-columns: minmax(0,1fr) !important; gap: 12px; }
-  .split-bench #video-layout .grid-divider { display: none; }
+  .player-active .bench-source { padding-block: 6px; }
+  .bench-transport { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; padding-block: 4px; }
+  .bench-transport .bench-playback-head { margin: 0; }
+  .bench-transport .playback-controls { flex: 1 1 9rem; }
+  .split-bench #player-panel { gap: 8px; }
+  .bench-capture { padding-block: 8px; }
+  .bench-capture .control-section { gap: 4px; }
+  .bench-capture .form-label { margin: 0; }
+  .bench-capture #tag-remarks-input { min-height: 44px; height: 48px; }
+  .bench-capture .compact-controls-row { margin-block: 8px 0; padding-top: 8px; }
 }
 @media (max-width: 580px) {
   .split-bench.player-active :is(.app-header-inner,#app-container) { width: calc(100% - 28px); }
   .split-bench.player-active .app-actions { gap: 3px; }
   .bench-file > .bench-icon { display: none; }
+  .split-bench.player-active .bench-file h2 { font-size: 1rem; }
   .bench-session { padding: 0; border: 0; }
   .bench-session > span, .bench-actions .bench-icon { display: none; }
   .split-bench .bench-actions button { padding-inline: 7px; font-size: .8125rem; }
@@ -188,6 +214,36 @@
 }
 @media (pointer: coarse) {
   .split-bench #tag-list-table .bench-tag-details button { min-height: 44px; }
+}
+
+/* Keep the intact picture, transport and two capture rows within a short
+   viewport once the user scrolls the recording heading above the picture. */
+@media (max-width: 890px) and (max-height: 720px) {
+  .split-bench #player-panel { gap: 4px; }
+  .split-bench #video-player { max-height: max(200px, calc(100dvh - 305px)); }
+  .bench-transport { padding-block: 0; flex-wrap: nowrap; }
+  .bench-transport .bench-playback-head { display: grid; gap: 0; }
+  .bench-transport .playback-controls { min-width: 0; }
+  .bench-capture {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    grid-template-areas: "heading marks" "remark remark" "status status" "fields fields";
+    align-items: center;
+    gap: 4px;
+    padding: 4px 8px;
+  }
+  .bench-capture h2 { grid-area: heading; }
+  .bench-capture .mark-buttons { grid-area: marks; gap: 4px; margin: 0; }
+  .bench-capture #bench-mark-status { grid-area: status; }
+  .bench-capture .control-section {
+    grid-area: remark;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    align-items: center;
+    margin: 0;
+  }
+  .bench-capture #tag-remarks-input { height: 44px; }
+  .bench-capture .compact-controls-row { grid-area: fields; }
 }
 @media (forced-colors: active) {
   .bench-playback #timeline::after, .bench-playback .timeline-start-dot { background: Highlight; }

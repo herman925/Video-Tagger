@@ -151,7 +151,7 @@ function initTags() {
 
   function seekPlayer(time) {
     if (window.ytPlayer && typeof window.ytPlayer.seekTo === 'function') {
-      window.ytPlayer.seekTo(time, true);
+      (window.ytPlayer.seekFromWorkspace || window.ytPlayer.seekTo).call(window.ytPlayer, time, true);
     } else if (video) {
       video.currentTime = time;
     }

@@ -99,26 +99,16 @@
           </div>
         </div>
       </div>
-      <section class="bench-source" aria-label="Media and file actions">
+      <section class="bench-source" aria-label="Recording details">
         <div class="bench-file"><svg class="bench-icon" aria-hidden="true"><use href="#bench-headphones"/></svg>
           <div>
             <h2 id="bench-filename">Recording</h2>
             <p><strong id="bench-mode">Audio only</strong> <span aria-hidden="true">/</span> <span id="bench-kind">Local file</span></p>
           </div>
         </div>
-        <div class="bench-actions">
-          <button id="export-btn" type="button" class="btn-outline"><svg class="bench-icon" aria-hidden="true"><use href="#bench-export"/></svg>Export CSV</button>
-          <div class="bench-session" role="group" aria-label="Editable JSON session">
-            <span aria-hidden="true">Editable JSON</span>
-            <button id="save-btn" type="button" class="btn-outline"><svg class="bench-icon" aria-hidden="true"><use href="#bench-save"/></svg>Save session</button>
-            <button id="load-btn" type="button" class="btn-outline"><svg class="bench-icon" aria-hidden="true"><use href="#bench-folder"/></svg>Load session</button>
-          </div>
-        </div>
-        <p id="session-save-status" class="bench-hint" role="status" aria-atomic="true"></p>
       </section>
       <div id="video-layout" class="tagging-grid">
-        <div class="grid-divider" id="grid-divider" role="separator" aria-orientation="vertical" aria-label="Player panel width" aria-controls="player-panel" aria-valuemin="30" aria-valuemax="70" aria-valuenow="53" tabindex="0"></div>
-        <div class="left-column" id="player-panel">
+        <div id="player-panel">
           <!-- Video Player -->
           <div id="video-player" class="video-player">
             <div class="player-placeholder" aria-hidden="true" hidden>
@@ -133,7 +123,7 @@
             <div id="youtube-container" hidden></div>
           </div>
 
-          <section class="bench-panel bench-playback" aria-labelledby="bench-playback-title">
+          <section class="bench-panel bench-playback bench-transport" aria-labelledby="bench-playback-title">
             <div class="bench-playback-head">
               <h2 id="bench-playback-title">Playback</h2>
               <span id="audio-status" class="time-display">00:00 / 00:00</span>
@@ -148,26 +138,6 @@
                 </div>
               </div>
             </div>
-            <div class="bench-timeline">
-              <div id="timeline" class="timeline-strip" role="group" aria-label="Tag timeline"></div>
-              <p id="bench-timeline-hint" class="bench-hint">Marked intervals will appear here.</p>
-            </div>
-            <div class="bench-playback-tools">
-              <div class="volume-control">
-                <svg class="bench-icon" aria-hidden="true"><use href="#bench-volume"/></svg>
-                <input type="range" id="volume-slider" class="volume-bar" min="0" max="100" value="100" aria-label="Volume">
-              </div>
-              <div class="playback-speed-control" role="group" aria-label="Playback speed">
-                <button class="speed-pill active" data-speed="1" type="button" aria-pressed="true">1x</button>
-                <button class="speed-pill" data-speed="1.5" type="button" aria-pressed="false">1.5x</button>
-                <button class="speed-pill" data-speed="2" type="button" aria-pressed="false">2x</button>
-                <button class="speed-pill" data-speed="3" type="button" aria-pressed="false">3x</button>
-              </div>
-              <div class="compact-input-group bench-jump">
-                <input type="text" id="jump-time-input" aria-label="Jump to time" placeholder="Jump to" class="compact-input">
-                <button id="jump-time-btn" type="button" class="compact-btn" aria-label="Go to time">Go</button>
-              </div>
-            </div>
           </section>
 
           <section class="bench-panel bench-capture" aria-labelledby="bench-capture-title">
@@ -177,6 +147,11 @@
               <button id="end-tag-btn" type="button" class="btn-neutral" aria-keyshortcuts="O">Mark End</button>
             </div>
             <p id="bench-mark-status" class="bench-hint" role="status">Seek to the beginning, then mark start.</p>
+            <!-- Remarks Section -->
+            <div class="control-section">
+              <label for="tag-remarks-input" class="form-label">Remarks <span class="bench-hint">(optional)</span></label>
+              <textarea id="tag-remarks-input" class="form-textarea" placeholder="Add a note about this interval" rows="2"></textarea>
+            </div>
             <div class="compact-controls-row">
               <div class="compact-field">
                 <label class="compact-label" for="vid-input">VID <span class="required" aria-hidden="true">*</span></label>
@@ -197,16 +172,47 @@
               </div>
             </div>
 
-            <!-- Remarks Section -->
-            <div class="control-section">
-              <label for="tag-remarks-input" class="form-label">Remarks <span class="bench-hint">(optional)</span></label>
-              <textarea id="tag-remarks-input" class="form-textarea" placeholder="Add a note about this interval" rows="2"></textarea>
+          </section>
+          <section class="bench-panel bench-playback bench-playback-details" aria-label="Timeline and playback tools">
+            <div class="bench-timeline">
+              <div id="timeline" class="timeline-strip" role="group" aria-label="Tag timeline"></div>
+              <p id="bench-timeline-hint" class="bench-hint">Marked intervals will appear here.</p>
+            </div>
+            <div class="bench-playback-tools">
+              <div class="volume-control">
+                <svg class="bench-icon" aria-hidden="true"><use href="#bench-volume"/></svg>
+                <input type="range" id="volume-slider" class="volume-bar" min="0" max="100" value="100" aria-label="Volume">
+              </div>
+              <div class="playback-speed-control" role="group" aria-label="Playback speed">
+                <button class="speed-pill active" data-speed="1" type="button" aria-pressed="true">1x</button>
+                <button class="speed-pill" data-speed="1.5" type="button" aria-pressed="false">1.5x</button>
+                <button class="speed-pill" data-speed="2" type="button" aria-pressed="false">2x</button>
+                <button class="speed-pill" data-speed="3" type="button" aria-pressed="false">3x</button>
+              </div>
+              <div class="compact-input-group bench-jump">
+                <input type="text" id="jump-time-input" aria-label="Jump to time" placeholder="Jump to" class="compact-input">
+                <button id="jump-time-btn" type="button" class="compact-btn" aria-label="Go to time">Go</button>
+              </div>
+            </div>
+            <div class="bench-mode-actions">
+              <button id="audio-mode-toggle" type="button" class="btn-outline">Switch to Video Mode</button>
             </div>
           </section>
         </div>
 
-        <!-- Right Column: Tables + Actions -->
-        <section class="right-column bench-panel" aria-labelledby="bench-review-title">
+        <section class="bench-file-actions" aria-label="File actions">
+          <div class="bench-actions">
+            <button id="export-btn" type="button" class="btn-outline"><svg class="bench-icon" aria-hidden="true"><use href="#bench-export"/></svg>Export CSV</button>
+            <div class="bench-session" role="group" aria-label="Editable JSON session">
+              <span aria-hidden="true">Editable JSON</span>
+              <button id="save-btn" type="button" class="btn-outline"><svg class="bench-icon" aria-hidden="true"><use href="#bench-save"/></svg>Save session</button>
+              <button id="load-btn" type="button" class="btn-outline"><svg class="bench-icon" aria-hidden="true"><use href="#bench-folder"/></svg>Load session</button>
+            </div>
+          </div>
+          <p id="session-save-status" class="bench-hint" role="status" aria-atomic="true"></p>
+        </section>
+
+        <section class="bench-panel bench-review" aria-labelledby="bench-review-title">
           <!-- Tag List -->
           <div class="table-section">
             <div class="bench-review-head"><h2 id="bench-review-title">Tag list</h2><span id="bench-tag-count">0 intervals</span></div>
@@ -240,10 +246,6 @@
                 </tbody>
               </table>
             </div>
-          </div>
-
-          <div class="bench-mode-actions">
-            <button id="audio-mode-toggle" type="button" class="btn-outline">Switch to Video Mode</button>
           </div>
         </section>
       </div>

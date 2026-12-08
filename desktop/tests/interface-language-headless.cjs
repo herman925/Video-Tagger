@@ -6,7 +6,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const root = path.resolve(__dirname, '../..');
 const origin = 'http://vt-fixture.invalid';
 const assets = [
-  'index.html', 'audioControls.js', 'data/preset_tags.txt',
+  'index.html', 'audioControls.js',
   ...['main','tagging','video','modern','tags','tagsummary','shortcut_help','modals','compact-controls','workbench'].map(n => 'css/' + n + '.css'),
   ...['core/namespace','core/i18n','core/messages','core/main','core/utils','core/shortcut','core/shortcut_help',
     'player/state','player/dom','player/timeline','player/controller','player/youtubeController',
@@ -17,6 +17,10 @@ async function openApp(browser, base = root, extra = [], setup) {
   const context = await browser.newContext({ serviceWorkers: 'block', acceptDownloads: true });
   const allowed = new Map([...assets, ...extra].map(name => [origin + '/' + name, path.join(base, name)]));
   await context.route('**/*', route => {
+    if (route.request().method() !== 'GET') return route.abort();
+    if (route.request().url() === origin + '/data/preset_tags.txt') {
+      return route.fulfill({ contentType: 'text/plain', body: 'OEP\nFixture tag' });
+    }
     const file = allowed.get(route.request().url());
     return file ? route.fulfill({ path: file }) : route.abort();
   });

@@ -219,4 +219,9 @@ const interfaceMessages = {
   "The suggested session filename is invalid.": ["建議的工作階段檔案名稱無效。", "建议的会话文件名无效。"],
   "A session save is already running.": ["正在儲存工作階段。", "正在保存会话。"],
   "The session writer stopped unexpectedly. Check the destination before retrying.": ["工作階段儲存程序意外停止。請先檢查儲存位置，再重試。", "会话保存程序意外停止。请先检查保存位置，再重试。"],
+  "Keep the full video frame visible, then try seeking again.": ["請讓整個影片畫面保持可見，再嘗試跳轉。", "请保持整个视频画面可见，再尝试跳转。"],
+  "Bring the video and marking controls into view": ["顯示影片及片段標記控制項", "显示视频和片段标记控件"],
+  "Enter a Recording ID before marking an interval.": ["標記片段前，請輸入錄製識別碼。", "标记片段前，请输入录制编号。"],
+  "A Recording ID is required before exporting.": ["匯出前，請輸入錄製識別碼。", "导出前，请输入录制编号。"],
+  "A Recording ID is required before saving the session.": ["儲存工作階段前，請輸入錄製識別碼。", "保存会话前，请输入录制编号。"],
 };
