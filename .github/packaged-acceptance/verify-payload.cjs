@@ -4,7 +4,7 @@ const fs = require('node:fs');
 function matchesPayload(built, packaged, edition) {
   if (edition === 'portable') return built.equals(packaged);
   if (edition !== 'installed') throw Error('Unknown edition');
-  // tauri-bundler 2.13 (bundle.rs::patch_binary) replaces the first marker
+  // Tauri CLI 2.13.0 (tauri-bundler 2.11.0, bundle.rs::patch_binary) replaces the first marker
   // before NSIS reads the executable, then restores the compiler output.
   const offset = built.indexOf('__TAURI_BUNDLE_TYPE_VAR_UNK');
   if (offset < 0) return built.equals(packaged);
