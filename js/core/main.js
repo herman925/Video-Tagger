@@ -102,77 +102,6 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  const taggingGrid = document.getElementById('video-layout');
-  const gridDivider = document.getElementById('grid-divider');
-
-  if (taggingGrid && gridDivider) {
-    let leftPercent = 53;
-    const MIN_PERCENT = 30;
-    const MAX_PERCENT = 70;
-
-    const clamp = (value) => Math.min(MAX_PERCENT, Math.max(MIN_PERCENT, value));
-
-    const applyLayout = (percent) => {
-      leftPercent = clamp(percent);
-      const rightPercent = 100 - leftPercent;
-      taggingGrid.style.setProperty('--left-col', `${leftPercent}%`);
-      taggingGrid.style.setProperty('--left-fr', `${leftPercent}fr`);
-      taggingGrid.style.setProperty('--right-fr', `${rightPercent}fr`);
-      taggingGrid.style.setProperty('--divider-offset', `${leftPercent / 5}px`);
-      gridDivider.setAttribute('aria-valuenow', leftPercent.toFixed(1).replace(/\.0$/, ''));
-    };
-
-    applyLayout(leftPercent);
-
-    const updateFromPointer = (clientX) => {
-      const rect = taggingGrid.getBoundingClientRect();
-      const gap = parseFloat(getComputedStyle(taggingGrid).columnGap) || 0;
-      const available = rect.width - gap;
-      if (available <= 0) return;
-      const percent = ((clientX - rect.left - gap / 2) / available) * 100;
-      applyLayout(percent);
-    };
-
-    let activePointerId = null;
-
-    gridDivider.addEventListener('pointerdown', (event) => {
-      if (event.button !== 0) return;
-      activePointerId = event.pointerId;
-      gridDivider.setPointerCapture(activePointerId);
-      gridDivider.classList.add('dragging');
-      updateFromPointer(event.clientX);
-    });
-
-    gridDivider.addEventListener('pointermove', (event) => {
-      if (activePointerId === null) return;
-      event.preventDefault();
-      updateFromPointer(event.clientX);
-    });
-
-    const endPointerDrag = () => {
-      if (activePointerId === null) return;
-      gridDivider.releasePointerCapture(activePointerId);
-      activePointerId = null;
-      gridDivider.classList.remove('dragging');
-    };
-
-    gridDivider.addEventListener('pointerup', endPointerDrag);
-    gridDivider.addEventListener('pointercancel', endPointerDrag);
-
-    gridDivider.addEventListener('keydown', (event) => {
-      const { key } = event;
-      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(key)) return;
-      event.preventDefault();
-      if (key === 'Home' || key === 'End') {
-        applyLayout(key === 'Home' ? MIN_PERCENT : MAX_PERCENT);
-        return;
-      }
-      const step = event.shiftKey ? 5 : 2;
-      const delta = key === 'ArrowLeft' ? -step : step;
-      applyLayout(leftPercent + delta);
-    });
-  }
-
   // No session lock. Controls are available once a video is loaded.
 
   const controlsColumn = document.getElementById('controls-column');
@@ -186,7 +115,8 @@ document.addEventListener('DOMContentLoaded', () => {
     audioModeToggleBtn.setAttribute('aria-pressed', String(isAudio));
     audioModeToggleBtn.setAttribute('aria-label', isAudio ? 'Switch to video mode' : 'Switch to audio mode');
     const modeLabel = document.getElementById('bench-mode');
-    if (modeLabel) modeLabel.textContent = isAudio ? 'Audio only' : 'Video';
+    const modeText = isAudio ? 'Audio-only — picture hidden' : 'Video mode';
+    if (modeLabel && modeLabel.textContent !== modeText) modeLabel.textContent = modeText;
   };
   updateAudioModeToggle();
   window.updateAudioModeToggle = updateAudioModeToggle;
@@ -411,6 +341,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (localVideoInput) {
         localVideoInput.value = '';
         document.getElementById('local-media-error')?.replaceChildren();
+        document.getElementById('local-playback-error')?.replaceChildren();
       }
       if (noVideoMsg) {
         noVideoMsg.style.display = '';

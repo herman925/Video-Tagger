@@ -148,7 +148,7 @@ function initTags() {
 
   function seekPlayer(time) {
     if (window.ytPlayer && typeof window.ytPlayer.seekTo === 'function') {
-      window.ytPlayer.seekTo(time, true);
+      (window.ytPlayer.seekFromWorkspace || window.ytPlayer.seekTo).call(window.ytPlayer, time, true);
     } else if (video) {
       video.currentTime = time;
     }
@@ -486,7 +486,7 @@ function initTags() {
     endTagBtn.disabled = true;
     updateDraftActions();
     updateMarkStatus(startText + 'End: ' + formatTime(end, true) + '. Review, then select Add Interval.');
-    if (moveFocus) addIntervalBtn.focus();
+    if (moveFocus) addIntervalBtn.focus({ preventScroll: true });
   });
 
   addIntervalBtn.addEventListener('click', () => {

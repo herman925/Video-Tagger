@@ -1,0 +1,38 @@
+// Intercept only the published UI assets in a fresh headless browser context.
+// The fixture opens no HTTP listener and substitutes synthetic preset data.
+const path = require('node:path');
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const origin = 'https://video-tagger.test';
+const common = [
+  'index.html', 'audioControls.js',
+  'css/main.css', 'css/tagging.css', 'css/video.css', 'css/modern.css', 'css/tags.css',
+  'css/tagsummary.css', 'css/shortcut_help.css', 'css/modals.css', 'css/compact-controls.css',
+  'css/workbench.css', 'js/core/namespace.js', 'js/player/state.js', 'js/player/dom.js',
+  'js/player/timeline.js', 'js/player/controller.js', 'js/core/utils.js', 'js/tagging/tag.js',
+  'js/tagging/tagsummary.js', 'js/tagging/export.js', 'js/tagging/save.js',
+  'js/core/shortcut.js', 'js/core/shortcut_help.js', 'js/core/main.js',
+];
+
+async function withWorkbench(staged, run, { channel } = {}) {
+  const root = path.resolve(__dirname, staged ? '../generated' : '../..');
+  const extras = staged ? ['bench-init.js', 'desktop-youtube.js', 'desktop-export.js', 'desktop.css'] : ['js/player/youtubeController.js'];
+  const files = new Map([...common, ...extras].map(file => [origin + '/' + file, path.join(root, file)]));
+  const browser = await chromium.launch({ headless: true, channel, executablePath: channel ? undefined : process.env.VT_QA_CHROMIUM });
+  try {
+    const context = await browser.newContext({ viewport: { width: 1240, height: 880 }, serviceWorkers: 'block' });
+    await context.route('**/*', async route => {
+      const url = route.request().url();
+      if (route.request().method() === 'GET') {
+        if (url === origin + '/data/preset_tags.txt') return route.fulfill({ contentType: 'text/plain', body: 'OEP\nCCE\nFixture tag' });
+        if (files.has(url)) return route.fulfill({ path: files.get(url) });
+      }
+      await route.abort();
+    });
+    const page = await context.newPage();
+    await run(page, origin + '/index.html');
+  } finally {
+    await browser.close();
+  }
+}
+
+module.exports = { withWorkbench };

@@ -15,7 +15,7 @@ async function checkIntervalSession(page, desktop) {
   // Stub the OS file picker and destination only. All workbench actions are real.
   await page.evaluate(() => {
     window.showSaveFilePicker = async () => ({
-      name: 'chosen.json',
+      name: 'Fixture session.json',
       createWritable: async () => ({
         write: async text => { window.savedJson = text; },
         close: async () => {
@@ -40,7 +40,7 @@ async function checkIntervalSession(page, desktop) {
   await end.click();
   await page.evaluate(() => { window.deferSave = false; window.finishSave(); });
   await page.waitForFunction(() => !document.getElementById('save-btn').disabled);
-  assert.match(await control('session-save-status').innerText(), /chosen.json.*draft/i);
+  assert.match(await control('session-save-status').innerText(), /Fixture session\.json.*draft/i);
   const saved = JSON.parse(await page.evaluate(() => window.savedJson));
   assert.equal(saved.vid, 'MODE-QA');
   assert.deepEqual(saved.tags.map(({start, end, remarks}) => [start, end, remarks]), [

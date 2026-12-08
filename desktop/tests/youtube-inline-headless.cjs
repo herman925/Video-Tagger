@@ -1,120 +1,179 @@
+// Private headless Chromium with a simulated native YouTube bridge.
 const assert = require('node:assert/strict');
-const path = require('node:path');
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const { withWorkbench } = require('./private-workbench.cjs');
+
 const { checkIntervalSession } = require('./interval-session-qa.cjs');
 const { checkLocalModes } = require('./local-mode-qa.cjs');
-const desktopRoot = path.join(__dirname, '../generated');
-const webRoot = path.join(__dirname, '../..');
 const fixture = process.argv[2];
 
-const content = { '.html':'text/html', '.css':'text/css', '.js':'text/javascript', '.txt':'text/plain' };
-// Playwright fulfills only these exact URLs, without opening a listening socket.
-const sharedAssets = [
-  'index.html', 'audioControls.js', 'data/preset_tags.txt',
-  'css/main.css', 'css/tagging.css', 'css/video.css', 'css/modern.css', 'css/tags.css',
-  'css/tagsummary.css', 'css/shortcut_help.css', 'css/modals.css', 'css/compact-controls.css', 'css/workbench.css',
-  'js/core/namespace.js', 'js/player/state.js', 'js/player/dom.js', 'js/player/timeline.js',
-  'js/player/controller.js', 'js/core/utils.js', 'js/tagging/tag.js', 'js/tagging/tagsummary.js',
-  'js/tagging/export.js', 'js/tagging/save.js', 'js/core/shortcut.js', 'js/core/shortcut_help.js', 'js/core/main.js',
-];
-const desktopUrl = 'https://desktop.fixture.test/';
-const webUrl = 'https://web.fixture.test/';
-const files = new Map();
-function allowAssets(base, root, assets) {
-  files.set(base, path.join(root, 'index.html'));
-  for (const asset of [...sharedAssets, ...assets]) files.set(base + asset, path.join(root, asset));
+async function checkDesktop(page, origin) {
+  await page.addInitScript(() => {
+    window.geometry = [];
+    window.calls = [];
+    window.fakeClock = { seconds: 1, duration: 30, state: 2, seek: null };
+    window.__TAURI__ = {core:{ async invoke(cmd,args) {
+      window.calls.push(cmd);
+      if (cmd==='youtube_open') return 'fixture-session';
+      if (cmd==='youtube_snapshot') {
+        geometry.push(args.frame);
+        return {...fakeClock, visible:!!args.frame};
+      }
+      if (cmd==='youtube_control') {
+        if (args.action.type !== 'seek' || !geometry.at(-1)) {
+          throw new Error('Expected an explicit seek with a visible frame');
+        }
+        fakeClock.seconds=args.action.seconds;
+        fakeClock.seek=args.action.id;
+      }
+      if (cmd === 'save_session_json') {
+        window.savedJson = args.text;
+        if (window.deferSave) await new Promise(resolve => { window.finishSave = resolve; });
+        return 'Fixture session.json';
+      }
+      if (cmd === 'export_csv') { window.savedCsv = args.text; return 'Fixture tags.csv'; }
+      if (cmd==='csv_folder') return '(test folder)';
+      return null;
+    }}};
+  });
+  await page.goto(origin);
+  assert.ok(!await page.locator('#desktop-youtube-frame').isVisible());
+  await page.locator('#desktop-youtube-url').fill('https://www.youtube.com/watch?v=M7lc1UVf-VE');
+  await page.locator('#desktop-youtube-open').click();
+  const wait = (check) => page.waitForFunction(check, null, {timeout:4500});
+  await wait(() => Boolean(geometry.at(-1)));
+  assert.ok(!await page.locator('#audio-mode-toggle').isVisible(), 'Windows YouTube stays video-only');
+  const layout = async (width, height) => {
+    await page.setViewportSize({width,height});
+    await page.evaluate(() => window.scrollTo(0,0));
+    const rects = await page.evaluate(() => {
+      const bounds = selector => document.querySelector(selector).getBoundingClientRect().toJSON();
+      return {
+        frame:bounds("#desktop-youtube-frame"), start:bounds("#start-tag-btn"),
+        end:bounds("#end-tag-btn"), remarks:bounds("#tag-remarks-input"),
+        vid:bounds("#vid-input"), review:bounds("#bench-review-title"),
+        playback:bounds("#timeline"), transport:bounds(".bench-transport"), scrollWidth:document.documentElement.scrollWidth,
+      };
+    });
+    console.log(JSON.stringify({viewport:[width,height],frame:[rects.frame.left,rects.frame.top,rects.frame.right,rects.frame.bottom],marks:rects.end.bottom,remarks:rects.remarks.bottom,vid:rects.vid.bottom,review:rects.review.top,scrollWidth:rects.scrollWidth}));
+    assert.ok(rects.scrollWidth <= width, "workbench must not overflow horizontally");
+    assert.ok(rects.transport.top >= rects.frame.bottom, "the native picture leaves its playback controls unobscured");
+    assert.ok(rects.review.top > Math.max(rects.frame.bottom, rects.vid.bottom, rects.playback.bottom), "review belongs below the active workspace");
+    if (height >= 700) {
+      assert.ok(rects.frame.top >= 0 && rects.frame.bottom <= height, "whole native frame fits");
+      assert.ok(rects.start.bottom <= height && rects.end.bottom <= height && rects.remarks.bottom <= height && rects.vid.bottom <= height, "marks, inline remarks and VID fit without scrolling");
+    }
+    await page.waitForFunction(({left,top,right,bottom}) => {
+      const frame = geometry.at(-1);
+      return frame && frame.left === left && frame.top === top && frame.right === right && frame.bottom === bottom;
+    }, rects.frame, {timeout:4500});
+    return rects;
+  };
+  await layout(1240,880);
+  await layout(760,880);
+  await layout(440,700);
+  const minimum = await layout(370,460);
+  assert.ok(await page.locator(".desktop-youtube-resize").isVisible());
+  assert.ok(minimum.frame.bottom <= 460, "minimum window can still show the intact frame");
+  assert.ok(minimum.remarks.bottom - minimum.frame.top <= 460, "minimum window fits the full native frame, marks and remarks together");
+  await page.locator('#vid-input').fill('MINIMUM-FIXTURE');
+  await page.getByRole('link', {name: 'Bring the video and marking controls into view'}).click();
+  await wait(() => !!geometry.at(-1));
+  await page.locator('#tag-remarks-input').fill('Minimum window note');
+  await page.locator('#start-tag-btn').click();
+  await page.evaluate(() => { fakeClock.seconds = 2; });
+  await wait(() => window.ytPlayer.getCurrentTime() === 2);
+  await page.locator('#end-tag-btn').click();
+  assert.equal(await page.locator('#tag-list-body tr').count(), 0);
+  assert.ok(await page.locator('#desktop-youtube-frame').evaluate(el => el.getBoundingClientRect().top >= 0));
+  assert.ok(await page.locator('#tag-remarks-input').evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+  await page.getByRole('button', { name: 'Add Interval', exact: true }).click();
+  assert.ok(await page.getByRole('button', {name: /Edit remarks for interval 1: Minimum window note/}).count());
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByRole('button', {name: 'Delete interval 1'}).click();
+  await page.evaluate(() => { fakeClock.seconds = 1; });
+  await layout(1240,880);
+  const belongs = await page.locator("#desktop-youtube-frame").evaluate(el => el.parentElement.id);
+  assert.equal(belongs,"video-player");
+  await page.evaluate(()=>{
+    const modal=document.querySelector('#add-tag-modal'); modal.hidden=false; modal.style.display='flex';
+  });
+  await wait(() => geometry.at(-1)===null);
+  await page.evaluate(()=>{
+    const modal=document.querySelector('#add-tag-modal'); modal.hidden=true; modal.style.display='none';
+  });
+  await wait(() => !!geometry.at(-1));
+  await page.evaluate(()=>window.scrollTo(0,document.body.scrollHeight));
+  await wait(() => geometry.at(-1)===null);
+  await page.evaluate(()=>window.scrollTo(0,0));
+  await wait(() => !!geometry.at(-1));
+  await page.setViewportSize({width:440,height:340});
+  await wait(()=> geometry.at(-1)===null);
+  await layout(440,700);
+  await page.locator("#tag-remarks-input").click();
+  await page.keyboard.type("Joint observation");
+  await page.keyboard.press("Shift+Tab");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "start-tag-btn");
+  assert.ok(await page.locator("#start-tag-btn").evaluate(el => el.matches(":focus-visible")));
+  assert.equal(await page.locator("#end-tag-btn").isDisabled(), true, "focusing Start must not mark");
+  await page.keyboard.press("Tab");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "tag-remarks-input");
+  await page.keyboard.press("Tab");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "vid-input");
+  await page.keyboard.type("BENIGN-FIXTURE");
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Shift+Tab");
+  assert.equal(await page.evaluate(() => window.scrollY), 0);
+  await page.keyboard.press("Enter");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "end-tag-btn");
+  await page.evaluate(() => {fakeClock.seconds=3;});
+  await wait(() => window.ytPlayer.getCurrentTime()===3 && !!geometry.at(-1));
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "add-interval-btn");
+  assert.equal(await page.locator('#tag-list-body tr').count(), 0);
+  await page.keyboard.press("Enter");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "start-tag-btn");
+  assert.ok(await page.getByRole('button', {name:'Seek to start of interval 1: 00:00:01.000'}).count());
+  assert.ok(await page.getByRole('button', {name:'Seek to end of interval 1: 00:00:03.000'}).count());
+  assert.ok(await page.getByRole('button', {name:'Edit remarks for interval 1: Joint observation'}).count());
+  assert.equal(await page.evaluate(() => window.scrollY), 0);
+  const start = page.getByRole("button",{name:/^Seek to start of interval 1:/});
+  await start.scrollIntoViewIfNeeded();
+  await wait(() => geometry.at(-1)===null);
+  await start.click();
+  await wait(() => window.ytPlayer.getCurrentTime()===1 && !!geometry.at(-1));
+  assert.equal(await page.evaluate(() => document.activeElement.id), "desktop-youtube-frame");
+  await page.evaluate(() => {fakeClock.seconds=5;});
+  await wait(() => window.ytPlayer.getCurrentTime()===5);
+  await page.locator(".timeline-interval").click();
+  await wait(() => window.ytPlayer.getCurrentTime()===1 && !!geometry.at(-1));
+  assert.equal(await page.evaluate(() => calls.includes("playVideo")), false);
+  const edit = page.getByRole("button",{name:/^Edit remarks for interval 1:/});
+  await edit.click();
+  assert.equal(await page.evaluate(() => document.activeElement.id), "remarks-modal-text");
+  await page.locator("#remarks-modal-text").fill("Edited observation");
+  await page.locator("#remarks-save-btn").click();
+  assert.equal(await edit.textContent(), "Edited observation");
+  assert.ok(await edit.evaluate(el => el === document.activeElement));
+  await page.getByRole('button', {name:'Save session'}).click();
+  await page.locator('#session-save-status').filter({hasText:'Fixture session.json'}).waitFor();
+  await page.getByRole('button', {name:'Export CSV'}).click();
+  await page.locator('#csv-status').filter({hasText:'Fixture tags.csv'}).waitFor();
+  await page.locator('[data-home-trigger]').first().click();
+  await wait(()=>calls.includes('youtube_close'));
+  assert.ok(!await page.locator('#desktop-youtube-frame').isVisible());
+  await checkLocalModes(page, fixture);
+  await checkIntervalSession(page, true);
+  console.log('Staged geometry, minimum-window capture, review seeks, editing, JSON/CSV actions and local mode switches passed.');
 }
-allowAssets(desktopUrl, desktopRoot, ['desktop-youtube.js', 'desktop-export.js', 'desktop.css', 'bench-init.js']);
-allowAssets(webUrl, webRoot, ['js/player/youtubeController.js']);
 
 (async () => {
-  const browser = await chromium.launch({ headless:true, executablePath:process.env.VT_QA_CHROMIUM });
-  try {
-    const page = await browser.newPage({viewport:{width:1240,height:880}, serviceWorkers:'block'});
-    await page.context().route('**/*', route => {
-      const file = files.get(route.request().url());
-      if (!file || route.request().method() !== 'GET') return route.abort();
-      if (path.basename(file) === 'preset_tags.txt') return route.fulfill({ body: 'OEP\nCCE', contentType: 'text/plain' });
-      return route.fulfill({ path: file, contentType: content[path.extname(file)] });
-    });
-    await page.addInitScript(() => {
-      if (location.hostname !== 'desktop.fixture.test') return;
-      window.geometry = [];
-      window.calls = [];
-      window.fakeClock = { seconds: 1, duration: 30, state: 2, seek: null };
-      window.__TAURI__ = {core:{ async invoke(cmd,args) {
-        window.calls.push(cmd);
-        if (cmd==='youtube_open') return 'fixture-session';
-        if (cmd==='youtube_snapshot') {
-          geometry.push(args.frame);
-          return {...fakeClock, visible:!!args.frame};
-        }
-        if (cmd==='youtube_control' && args.action.type==='seek') { fakeClock.seconds=args.action.seconds; fakeClock.seek=args.action.id; }
-        if (cmd === 'save_session_json') {
-          window.savedJson = args.text;
-          if (window.deferSave) await new Promise(resolve => { window.finishSave = resolve; });
-          return 'chosen.json';
-        }
-        if (cmd === 'export_csv') { window.savedCsv = args.text; return 'fixture.csv'; }
-        if (cmd==='csv_folder') return '(test folder)';
-        return null;
-      }}};
-    });
-    await page.goto(desktopUrl);
-    assert.ok(!await page.locator('#desktop-youtube-frame').isVisible());
-    await page.locator('#desktop-youtube-url').fill('https://www.youtube.com/watch?v=M7lc1UVf-VE');
-    await page.locator('#desktop-youtube-open').click();
-    const read = () => page.evaluate(() => geometry.at(-1));
-    const wait = (check) => page.waitForFunction(check, null, {timeout:4500});
-    await wait(() => Boolean(geometry.at(-1)));
-    assert.ok(!await page.locator('#audio-mode-toggle').isVisible(), 'Windows YouTube must remain video-only');
-    const wide = await read();
-    assert.ok(wide.right - wide.left >= 380);
-    const belongs = await page.locator('#desktop-youtube-frame').evaluate(el=>el.parentElement.id);
-    assert.equal(belongs,'video-player');
-    await page.setViewportSize({width:760,height:880});
-    await wait(() => (geometry.at(-1)?.right - geometry.at(-1)?.left) > 690);
-    const stacked = await read();
-    assert.ok(stacked.right - stacked.left > wide.right - wide.left + 60);
-    await page.setViewportSize({width:1240,height:880});
-    await wait(() => (geometry.at(-1)?.right - geometry.at(-1)?.left) < 680);
-    await page.evaluate(()=>{
-      const modal=document.querySelector('#add-tag-modal'); modal.hidden=false; modal.style.display='flex';
-    });
-    await wait(() => geometry.at(-1)===null);
-    await page.evaluate(()=>{
-      const modal=document.querySelector('#add-tag-modal'); modal.hidden=true; modal.style.display='none';
-    });
-    await wait(() => !!geometry.at(-1));
-    await page.evaluate(()=>window.scrollTo(0,document.body.scrollHeight));
-    await wait(() => geometry.at(-1)===null);
-    await page.evaluate(()=>window.scrollTo(0,0));
-    await wait(() => !!geometry.at(-1));
-    await page.setViewportSize({width:440,height:340});
-    await wait(()=> geometry.at(-1)===null);
-    await page.setViewportSize({width:1240,height:880});
-    await wait(()=> !!geometry.at(-1));
-    await page.locator('#vid-input').evaluate(n=>{n.value='BENIGN-FIXTURE';n.dispatchEvent(new Event('input',{bubbles:true}));});
-    // Programmatic button activation avoids the headless runner scrolling the frame
-    // out of view while exercising the existing tag handlers.
-    await page.locator('#start-tag-btn').evaluate(n=>n.click());
-    await page.evaluate(()=> {fakeClock.seconds=3;});
-    await wait(()=>window.ytPlayer.getCurrentTime()===3);
-    await page.locator('#end-tag-btn').evaluate(n=>n.click());
-    assert.equal(await page.locator('#tag-list-body tr').count(), 0, 'Mark End stages the interval for review');
-    await page.getByRole('button', { name: 'Add Interval', exact: true }).evaluate(n => n.click());
-    const [tag] = await page.evaluate(()=>window._timelineTags.map(({start,end})=>({start,end})));
-    assert.deepEqual(tag,{start:1,end:3});
-    await page.getByRole('button',{name:/^Seek to start of interval 1:/}).evaluate(n=>n.click());
-    await wait(()=>window.ytPlayer.getCurrentTime()===1);
-    await page.locator('[data-home-trigger]').first().evaluate(n=>n.click());
-    await wait(()=>calls.includes('youtube_close'));
-    assert.ok(!await page.locator('#desktop-youtube-frame').isVisible());
-    await checkLocalModes(page, fixture);
-    await checkIntervalSession(page, true);
-    await page.goto(webUrl);
+  await withWorkbench(true, checkDesktop);
+  await withWorkbench(false, async (page, url) => {
+    await page.goto(url);
     await checkLocalModes(page, fixture);
     await checkIntervalSession(page, false);
-    console.log(JSON.stringify({wide,stacked,tag,seek:1,modal:true,scroll:true,tooSmall:true,home:true,localModes:['staged desktop', 'web']}));
-  } finally { await browser.close(); }
-})().catch(e=>{console.error(e);process.exit(1);});
+    console.log('Web local mode switches passed.');
+  });
+})().catch(error => { console.error(error); process.exitCode = 1; });
