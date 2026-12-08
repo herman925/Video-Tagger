@@ -1,0 +1,108 @@
+const { execFile, spawn, spawnSync } = require('node:child_process');
+const { promisify } = require('node:util');
+const fs = require('node:fs');
+const path = require('node:path');
+const net = require('node:net');
+const delay = require('node:timers/promises').setTimeout;
+const { chromium } = require('playwright-core');
+
+const work = process.env.VT_WORK;
+const run = promisify(execFile);
+const checks = new Map();
+let failed = false;
+
+function report(name, status, detail = '') {
+  // Callers supply fixed descriptions, booleans, numeric measurements, or enums.
+  // Never print a raw CDP response, provider URL/hash, path, app text or error.
+  const line = `- **${name}** — ${status}${detail ? '. ' + detail : ''}`;
+  checks.set(name, status);
+  console.log(line);
+  fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, line + '\n');
+  if (status === 'FAILED') failed = true;
+}
+
+async function check(name, fn) {
+  try { report(name, 'Executed', await fn()); return true; }
+  catch (e) {
+    const classification = e.name === 'TimeoutError' ? 'timed out' :
+      e.code === 'ERR_ASSERTION' ? 'assertion failed' : 'operation failed';
+    const line = /(?:local|runtime|run|youtube)\.cjs:(\d+):/.exec(e.stack || '')?.[0];
+    report(name, 'FAILED', `${classification}${line ? ' at ' + line.slice(0, -1) : ''}`);
+    return false;
+  }
+}
+
+async function until(fn, ms = 6000) {
+  const end = Date.now() + ms;
+  do {
+    const result = await fn();
+    if (result) return result;
+    await delay(120);
+  } while (Date.now() < end);
+  const err = new Error(); err.name = 'TimeoutError'; throw err;
+}
+
+async function open() {
+  const socket = net.createServer();
+  await new Promise((r, reject) => socket.on('error', reject).listen(0, '127.0.0.1', r));
+  const port = socket.address().port;
+  await new Promise(r => socket.close(r));
+  const env = { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:
+    `--remote-debugging-address=127.0.0.1 --remote-debugging-port=${port}` };
+  // The real child verifies its separate WebView2 profile. Keep that behavior enabled.
+  delete env.WEBVIEW2_USER_DATA_FOLDER;
+  const app = spawn(process.env.VT_EXE, [], { env, stdio: 'ignore' });
+  const started = new Promise((r, reject) => app.once('spawn', r).once('error', reject));
+  await started;
+  const stop = async () => {
+    if (app.exitCode === null && app.signalCode === null) {
+      spawnSync('taskkill.exe', ['/PID', String(app.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true, timeout: 6000 });
+    }
+  };
+  const native = async (op, ...args) => (await run(path.join(work, 'GuestInput.exe'),
+    [String(app.pid), op, ...args.map(String)], { windowsHide: true, timeout: 10000 })).stdout.trim();
+  const endpoint = `http://127.0.0.1:${port}`;
+  try {
+    if (!checks.has('Guest desktop')) {
+      const session = await until(() => native('session').catch(() => ''), 8000)
+        .catch(() => 'Win32 window or input desktop unavailable');
+      report('Guest desktop', session.startsWith('session=') ? 'Observed' : 'Unavailable', session);
+    }
+    const local = url => /^http:\/\/tauri\.localhost\/(?:index\.html)?$/.test(url);
+    await until(async () => {
+      if (app.exitCode !== null) throw new Error();
+      const targets = await fetch(endpoint + '/json/list', { signal: AbortSignal.timeout(1000) })
+        .then(r => r.json()).catch(() => []);
+      return targets.some(t => local(t.url));
+    }, 20000);
+    const browser = await chromium.connectOverCDP(endpoint, { timeout: 8000, noDefaults: true });
+    const page = await until(() => browser.contexts().flatMap(c => c.pages()).find(p => local(p.url())));
+    page.setDefaultTimeout(5000);
+    await page.locator('#local-video-input').waitFor();
+    if (!checks.has('WebView2')) {
+      const version = browser.version().match(/\d+(?:\.\d+){1,4}/)?.[0] || 'unreported';
+      report('WebView2', 'Executed', 'Shipped app local target, engine ' + version);
+    }
+    const clickAt = async selector => {
+      const loc = page.locator(selector);
+      await loc.scrollIntoViewIfNeeded();
+      const xy = await loc.evaluate(el => {
+        const r = el.getBoundingClientRect();
+        return [(r.left + r.width / 2) * devicePixelRatio, (r.top + r.height / 2) * devicePixelRatio].map(Math.round);
+      });
+      await native('click', ...xy);
+    };
+    return { page, pid: app.pid, native, clickAt, stop: async () => { await stop(); await browser.close().catch(() => {}); } };
+  } catch (e) { await stop(); throw e; }
+}
+
+async function scenario(name, fn) {
+  let app;
+  await check(name, async () => {
+    app = await open();
+    try { await fn(app); }
+    finally { await app.stop(); }
+  });
+}
+
+module.exports = { check, checks, delay, report, run, scenario, until, work, hasFailures: () => failed };
