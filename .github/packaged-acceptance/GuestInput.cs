@@ -1,0 +1,125 @@
+// Guest-only OS input. The window must belong to the exact launched package.
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Windows.Automation;
+using System.Windows.Forms;
+
+class GuestInput {
+    [StructLayout(LayoutKind.Sequential)] struct Rect { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr handle);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr handle, out Rect rect);
+    [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr handle, out Rect rect);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr handle, uint flag);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr handle);
+    [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr handle, ref Point pt);
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point pt);
+    [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extra);
+    [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+    [DllImport("user32.dll")] static extern IntPtr OpenInputDesktop(uint flags, bool inherit, uint access);
+    [DllImport("user32.dll")] static extern bool CloseDesktop(IntPtr desktop);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr handle, IntPtr after, int x, int y, int w, int h, uint flags);
+    [DllImport("kernel32.dll")] static extern uint WTSGetActiveConsoleSessionId();
+    [DllImport("winmm.dll")] static extern uint waveOutGetNumDevs();
+
+    static void Require(bool ok) { if (!ok) throw new InvalidOperationException(); }
+
+    static bool Belongs(IntPtr main, IntPtr handle) {
+        return handle != IntPtr.Zero && GetAncestor(handle, 3 /* GA_ROOTOWNER */) == main;
+    }
+
+    static void Foreground(IntPtr main) {
+        if (GetForegroundWindow() != main) {
+            SetForegroundWindow(main);
+            Thread.Sleep(100);
+        }
+        Require(GetForegroundWindow() == main);
+    }
+
+    // Locate the app-owned standard Win32 Open or Save dialog. No keystrokes
+    // are sent to a guessed foreground window, and no file preference is seeded.
+    static void FileDialog(IntPtr main, string file) {
+        var filter = new PropertyCondition(AutomationElement.ClassNameProperty, "#32770");
+        for (int i = 0; i < 40; i++) {
+            foreach (AutomationElement win in AutomationElement.RootElement.FindAll(TreeScope.Children, filter)) {
+                if (!Belongs(main, new IntPtr(win.Current.NativeWindowHandle))) continue;
+                var filename = win.FindFirst(TreeScope.Descendants, new OrCondition(
+                    new PropertyCondition(AutomationElement.AutomationIdProperty, "1148"),
+                    new PropertyCondition(AutomationElement.AutomationIdProperty, "1152"),
+                    new PropertyCondition(AutomationElement.AutomationIdProperty, "FileNameControlHost")));
+                var ok = win.FindFirst(TreeScope.Descendants,
+                    new PropertyCondition(AutomationElement.AutomationIdProperty, "1"));
+                if (ok == null) continue;
+                var edit = filename == null ? null : filename.FindFirst(TreeScope.Subtree,
+                    new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit));
+                if (edit == null) edit = win.FindFirst(TreeScope.Descendants, new AndCondition(
+                    new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit),
+                    new PropertyCondition(AutomationElement.NameProperty, "File name:")));
+                if (edit == null) continue;
+                ((ValuePattern)edit.GetCurrentPattern(ValuePattern.Pattern)).SetValue(file);
+                ((InvokePattern)ok.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+                return;
+            }
+            Thread.Sleep(150);
+        }
+        throw new TimeoutException();
+    }
+
+    [STAThread]
+    static int Main(string[] args) {
+        try {
+            Require(Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") == "github-hosted"
+                && Environment.GetEnvironmentVariable("GITHUB_REF") == "refs/heads/integrate/feedback-5-16");
+            SetThreadDpiAwarenessContext(new IntPtr(-4));
+            var proc = Process.GetProcessById(int.Parse(args[0]));
+            Require(String.Equals(proc.MainModule.FileName, Environment.GetEnvironmentVariable("VT_EXE"), StringComparison.OrdinalIgnoreCase));
+            var main = proc.MainWindowHandle;
+            Require(main != IntPtr.Zero);
+            switch (args[1]) {
+                case "session":
+                    var desktop = OpenInputDesktop(0, false, 1);
+                    Console.WriteLine("session={0} consoleSession={1} interactive={2} inputDesktop={3} foreground={4} audioOutputDevices={5} desktop={6}x{7}",
+                        proc.SessionId, WTSGetActiveConsoleSessionId(), Environment.UserInteractive,
+                        desktop != IntPtr.Zero, GetForegroundWindow() == main, waveOutGetNumDevs(),
+                        Screen.PrimaryScreen.Bounds.Width, Screen.PrimaryScreen.Bounds.Height);
+                    if (desktop != IntPtr.Zero) CloseDesktop(desktop);
+                    break;
+                case "file": FileDialog(main, args[2]); break;
+                case "resize":
+                    Rect window, client;
+                    Require(GetWindowRect(main, out window));
+                    Require(GetClientRect(main, out client));
+                    double scale = GetDpiForWindow(main) / 96.0;
+                    int w = (int)Math.Round(int.Parse(args[2]) * scale) + window.Right - window.Left - client.Right;
+                    int h = (int)Math.Round(int.Parse(args[3]) * scale) + window.Bottom - window.Top - client.Bottom;
+                    Require(SetWindowPos(main, IntPtr.Zero, 0, 0, w, h, 0x14));
+                    break;
+                case "click":
+                    Foreground(main);
+                    var point = new Point(int.Parse(args[2]), int.Parse(args[3]));
+                    Require(ClientToScreen(main, ref point) && Belongs(main, WindowFromPoint(point)));
+                    Require(SetCursorPos(point.X, point.Y));
+                    mouse_event(2, 0, 0, 0, UIntPtr.Zero);
+                    mouse_event(4, 0, 0, 0, UIntPtr.Zero);
+                    break;
+                case "key":
+                    // Preserve existing renderer focus. Never pull focus back from another window.
+                    Require(GetForegroundWindow() == main);
+                    Require(Array.IndexOf(new[] {"i","o","k"," ","{RIGHT}","{TAB}","+{TAB}","{ENTER}"}, args[2]) >= 0);
+                    SendKeys.SendWait(args[2]);
+                    break;
+                case "focus":
+                    Require(GetForegroundWindow() == main);
+                    var focused = AutomationElement.FocusedElement;
+                    Console.WriteLine(focused == null ? "unknown" : focused.Current.ControlType.ProgrammaticName);
+                    break;
+                default: return 2;
+            }
+            return 0;
+        } catch { return 1; }
+    }
+}
