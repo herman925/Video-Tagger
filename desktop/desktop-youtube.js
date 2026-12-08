@@ -95,6 +95,12 @@
     }, (x, y) => slot.contains(document.elementFromPoint(x, y)));
   }
 
+  function requestSeek(s, seconds) {
+    s.pending = ++s.counter;
+    s.seekDeadline = performance.now() + 3500;
+    command(s, { type: 'seek', seconds, id: s.pending });
+  }
+
   async function poll(s) {
     if (active !== s || s.polling) return;
     s.polling = true;
@@ -113,6 +119,16 @@
       const hadDuration = s.duration > 0;
       Object.assign(s, { seconds: result.seconds, duration: result.duration, state: result.state });
       if (result.seek === s.pending) s.pending = null;
+      if (s.workspaceSeek) {
+        const { seconds, deadline } = s.workspaceSeek;
+        if (performance.now() > deadline) {
+          s.workspaceSeek = null;
+          show('Keep the full video frame visible, then try seeking again.');
+        } else if (rect && s.visible && currentFrame()) {
+          s.workspaceSeek = null;
+          requestSeek(s, seconds);
+        }
+      }
       if (s.pending && performance.now() > s.seekDeadline) {
         s.pending = null;
         show('YouTube did not confirm the seek. Check the position in the video frame.');
@@ -171,9 +187,22 @@
           playVideo: () => show('Play using the official controls in the video frame.'),
           seekTo(seconds) {
             if (active !== s || !s.visible || !currentFrame() || !Number.isFinite(seconds) || seconds < 0 || seconds > s.duration) return;
-            s.pending = ++s.counter;
-            s.seekDeadline = performance.now() + 3500;
-            command(s, { type: 'seek', seconds, id: s.pending });
+            s.workspaceSeek = null;
+            requestSeek(s, seconds);
+          },
+          seekFromWorkspace(seconds) {
+            if (active !== s || !Number.isFinite(seconds) || seconds < 0 || seconds > s.duration) return;
+            if (s.visible && currentFrame()) {
+              this.seekTo(seconds);
+              return;
+            }
+            // Review and timeline can now be below the fold. Return to the frame
+            // for this explicit seek, then wait for native visibility to confirm it.
+            s.workspaceSeek = { seconds, deadline: performance.now() + 1500 };
+            frame().focus({ preventScroll: true });
+            window.scrollTo(0, window.scrollY + frame().getBoundingClientRect().top - 4);
+            refreshGeometry();
+            return true;
           },
           destroy() {
             if (active === s) {
@@ -206,9 +235,9 @@
       byId('desktop-youtube-open-status').replaceChildren();
     }));
     document.addEventListener('click', event => {
-      if (active && (!active.visible || !currentFrame() || active.pending) && event.target.closest('#start-tag-btn, #end-tag-btn')) {
+      if (active && (!active.visible || !currentFrame() || active.pending || active.workspaceSeek) && event.target.closest('#start-tag-btn, #end-tag-btn')) {
         event.stopImmediatePropagation();
-        show(active.pending ? 'Wait for YouTube to confirm the seek before marking.' : 'Keep the full video frame visible before marking.');
+        show(active.pending || active.workspaceSeek ? 'Wait for YouTube to confirm the seek before marking.' : 'Keep the full video frame visible before marking.');
       }
     }, true);
   });

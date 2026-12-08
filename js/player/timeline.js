@@ -79,16 +79,17 @@
       timeline.appendChild(bar);
     });
 
+    const seek = time => {
+      const yt = global.ytPlayer;
+      if (yt?.seekFromWorkspace) return yt.seekFromWorkspace(time);
+      if (yt) yt.seekTo(time, true);
+      else if (video) video.currentTime = time;
+      return false;
+    };
     timeline.onclick = (event) => {
       if (event.target.classList.contains('timeline-interval')) {
         const clickedTagStart = sortedTags[Number(event.target.dataset.tagIdx)]?.start;
-        if (Number.isFinite(clickedTagStart)) {
-          if (global.ytPlayer) {
-            global.ytPlayer.seekTo(clickedTagStart, true);
-          } else if (video) {
-            video.currentTime = clickedTagStart;
-          }
-        }
+        if (Number.isFinite(clickedTagStart)) seek(clickedTagStart);
         return;
       }
 
@@ -99,12 +100,7 @@
       const overlapping = sortedTags.filter(tag => tag.start <= time && tag.end >= time);
       if (overlapping.length === 0) return;
       if (overlapping.length === 1) {
-        const targetTag = overlapping[0];
-        if (global.ytPlayer) {
-          global.ytPlayer.seekTo(targetTag.start, true);
-        } else if (video) {
-          video.currentTime = targetTag.start;
-        }
+        seek(overlapping[0].start);
         return;
       }
 
@@ -119,13 +115,8 @@
         item.type = 'button';
         item.textContent = `${tag.label} (${tag.start.toFixed(2)}s)`;
         item.onclick = (ev) => {
-          if (global.ytPlayer) {
-            global.ytPlayer.seekTo(tag.start, true);
-          } else if (video) {
-            video.currentTime = tag.start;
-          }
           menu.remove();
-          timeline.querySelector('.timeline-interval')?.focus({ preventScroll: true });
+          if (!seek(tag.start)) timeline.querySelector('.timeline-interval')?.focus({ preventScroll: true });
           ev.stopPropagation();
         };
         menu.appendChild(item);
