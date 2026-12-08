@@ -378,6 +378,15 @@
         <div class="modal-body">
           <p style="margin-bottom: 24px; color: var(--text-secondary);">Manage tag labels. Language and remarks are set in the main panel.</p>
           
+          <form id="add-custom-tag-form" class="modal-section-spacing">
+            <label class="modal-section-label" for="add-custom-tag">Custom tag</label>
+            <div class="custom-tag-controls">
+              <input id="add-custom-tag" class="form-input" type="text" autocomplete="off" dir="auto" aria-describedby="add-custom-tag-status">
+              <button class="btn-outline" type="submit">Add and select</button>
+            </div>
+            <p id="add-custom-tag-status" class="custom-tag-status" role="status"></p>
+          </form>
+
           <!-- Add Tag Section -->
           <div class="modal-section-spacing">
             <label style="display: block; font-size: 14px; font-weight: 500; margin-bottom: 8px; color: var(--text-primary);">Select Tags</label>
@@ -445,8 +454,17 @@
           </button>
         </div>
         <div class="modal-body">
-          <p class="modal-subtitle">Add, edit, or remove tags for this interval.</p>
+          <p class="modal-subtitle">Choose or remove labels for this interval.</p>
           
+          <form id="edit-custom-tag-form" class="modal-section-spacing">
+            <label class="modal-section-label" for="edit-custom-tag">Custom tag</label>
+            <div class="custom-tag-controls">
+              <input id="edit-custom-tag" class="form-input" type="text" autocomplete="off" dir="auto" aria-describedby="edit-custom-tag-status">
+              <button class="btn-outline" type="submit">Add and select</button>
+            </div>
+            <p id="edit-custom-tag-status" class="custom-tag-status" role="status"></p>
+          </form>
+
           <!-- Add New Tag Section -->
           <div class="modal-section-spacing">
             <label class="modal-section-label">Select Tags</label>
