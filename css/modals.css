@@ -59,6 +59,16 @@
   padding: 24px;
 }
 
+#remarks-modal-text {
+  box-sizing: border-box;
+}
+
+#remarks-modal-text:focus {
+  outline: 2px solid var(--bench-accent, var(--primary));
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
 .modal-footer {
   display: flex;
   justify-content: flex-end;

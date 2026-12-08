@@ -154,9 +154,9 @@ test("Windows routes binary Excel bytes to its shared spreadsheet destination", 
   vm.runInNewContext(bridge, { window, document, TextEncoder });
   await new Promise(resolve => setImmediate(resolve));
   const status = document.getElementById("csv-status");
-  const folder = document.getElementById("csv-folder");
+  assert.equal(status.textContent, "Spreadsheet folder: Default exports");
   await document.getElementById("choose-csv-folder").click();
-  assert.equal(folder.textContent, "Custom exports");
+  assert.equal(status.textContent, "Spreadsheet folder: Custom exports");
   const bytes = Uint8Array.of(0x50, 0x4b, 3, 4, 0xff, 0);
   await window.videoTaggerDesktop.exportXlsx("20260101_00123_中文", bytes);
   assert.deepEqual(calls, [Buffer.concat([Buffer.from("20260101_00123_中文\0"), Buffer.from(bytes)])]);
@@ -166,6 +166,5 @@ test("Windows routes binary Excel bytes to its shared spreadsheet destination", 
   await window.videoTaggerDesktop.exportXlsx("20260101_00123_中文", bytes);
   assert.equal(status.textContent, "Disk full");
   await document.getElementById("reset-csv-folder").click();
-  assert.equal(folder.textContent, "Default exports");
-  assert.equal(status.textContent, "");
+  assert.equal(status.textContent, "Spreadsheet folder: Default exports");
 });

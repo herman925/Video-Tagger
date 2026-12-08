@@ -17,14 +17,7 @@ function initExport() {
     const tags = window._timelineTags || [];
     const videoSource = window.currentVideoSource || '';
     const vid = (window.currentVID || '').trim();
-    if (!tags.length) {
-      alert('No tags to export!');
-      return;
-    }
-    if (!vid) {
-      alert('A Recording ID is required before exporting.');
-      return;
-    }
+    if (!canExportSpreadsheet(tags, vid)) return;
     console.log('Export process started.'); // Log export start
     const { header, rows } = spreadsheetRows(tags, videoSource, vid, legacyCsvTime);
     const escapeCsv = (value) => `"${String(value || '').replace(/"/g, '""')}"`;
@@ -126,6 +119,12 @@ function spreadsheetStem(vid) {
   return `${y}${m}${d}_${vid || 'tags'}`;
 }
 
+function canExportSpreadsheet(tags, vid) {
+  if (tags.length && vid) return true;
+  document.getElementById('csv-status').textContent = tags.length ? 'A Recording ID is required before exporting.' : 'No tags to export!';
+  return false;
+}
+
 function reportSpreadsheetDownload(filename) {
   document.getElementById('csv-status').textContent =
     `Download requested: ${filename}. Check your browser’s downloads for the destination and result.`;
@@ -152,10 +151,7 @@ async function exportExcel() {
   const tags = window._timelineTags || [];
   const vid = (window.currentVID || '').trim();
   const status = document.getElementById('csv-status');
-  if (!tags.length || !vid) {
-    status.textContent = tags.length ? 'A Recording ID is required before exporting.' : 'No tags to export!';
-    return;
-  }
+  if (!canExportSpreadsheet(tags, vid)) return;
   try {
     const { header, rows } = spreadsheetRows(tags, window.currentVideoSource || '', vid, workbookTime);
     const bytes = createTagWorkbook(header, rows);
