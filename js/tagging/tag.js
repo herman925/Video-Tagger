@@ -36,7 +36,7 @@ function initTags() {
   const tagListBody = document.getElementById('tag-list-body');
   const remarksInput = document.getElementById('tag-remarks-input');
   const sessionLanguageButtons = Array.from(document.querySelectorAll('.session-language-pill'));
-  const video = document.getElementById('video'); // HTML5 video
+  const localVideo = () => document.getElementById('video');
   const startTagBtn = document.getElementById('start-tag-btn');
   const endTagBtn = document.getElementById('end-tag-btn');
   const addIntervalBtn = document.getElementById('add-interval-btn');
@@ -263,8 +263,8 @@ function initTags() {
   function getCurrentTime() {
     if (window.ytPlayer && typeof window.ytPlayer.getCurrentTime === 'function') {
       return window.ytPlayer.getCurrentTime();
-    } else if (video) {
-      return video.currentTime;
+    } else if (localVideo()) {
+      return localVideo().currentTime;
     }
     return 0;
   }
@@ -272,8 +272,8 @@ function initTags() {
   function seekPlayer(time) {
     if (window.ytPlayer && typeof window.ytPlayer.seekTo === 'function') {
       (window.ytPlayer.seekFromWorkspace || window.ytPlayer.seekTo).call(window.ytPlayer, time, true);
-    } else if (video) {
-      video.currentTime = time;
+    } else if (localVideo()) {
+      localVideo().currentTime = time;
     }
   }
 
@@ -622,7 +622,7 @@ function initTags() {
     }
 
     const start = getCurrentTime();
-    const duration = window.ytPlayer ? window.ytPlayer.getDuration() : video?.duration;
+    const duration = window.ytPlayer ? window.ytPlayer.getDuration() : localVideo()?.duration;
     if (!Number.isFinite(start) || start < 0 || !(duration > 0) || start > duration) return;
     const moveFocus = moveFocusAfterMark(event, startTagBtn);
     tagInProgress = { start, end: null };
@@ -637,7 +637,7 @@ function initTags() {
   endTagBtn.addEventListener('click', event => {
     if (!tagInProgress || tagInProgress.end !== null || endTagBtn.disabled) return;
     const end = getCurrentTime();
-    const duration = window.ytPlayer ? window.ytPlayer.getDuration() : video?.duration;
+    const duration = window.ytPlayer ? window.ytPlayer.getDuration() : localVideo()?.duration;
     const time = formatTime(tagInProgress.start, true);
     if (!Number.isFinite(end) || !(duration > 0) || end > duration) {
       updateMarkStatus('Start: {time}. End time is unavailable. Try Mark End again.', { time });
@@ -709,6 +709,7 @@ function initTags() {
       resetAddCustomTag();
       updateAddInitialTagsList();
       addTagModal.hidden = false;
+      document.dispatchEvent(new Event('video-tagger:draft-change'));
       addTagModal.querySelector("button")?.focus();
     });
   }
@@ -752,6 +753,7 @@ function initTags() {
   }
 
   function updateAddInitialTagsList() {
+    document.dispatchEvent(new Event('video-tagger:draft-change'));
     renderPicker(addInitialTagsList, new Set(pendingTags), (label, active) => {
       if (active) pendingTags.push(label);
       else pendingTags = pendingTags.filter(value => value !== label);

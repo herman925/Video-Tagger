@@ -182,10 +182,10 @@ async function checkDesktop(page, origin) {
   await page.locator('#session-save-status').filter({hasText:'Fixture session.json'}).waitFor();
   await page.getByRole('button', {name:'Export CSV'}).click();
   await page.locator('#csv-status').filter({hasText:'Fixture tags.csv'}).waitFor();
-  await page.locator('[data-home-trigger]').first().click();
-  await wait(()=>calls.includes('youtube_close'));
+  await page.evaluate(() => VideoTagger.core.openSource('youtube'));
   assert.ok(!await page.locator('#desktop-youtube-frame').isVisible());
   await checkLocalModes(page, fixture);
+  await wait(()=>calls.includes('youtube_close'));
   await checkIntervalSession(page, true);
   await page.goto(origin);
   await checkShortcuts(page);

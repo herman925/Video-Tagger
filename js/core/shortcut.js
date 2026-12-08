@@ -58,8 +58,9 @@ function initShortcuts() {
   document.addEventListener('keydown', (e) => {
     // Some IMEs report keyCode 229 at composition boundaries, before isComposing is set.
     if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || isEditingTagOrInput()) return;
-    if (!document.body.classList.contains('player-active') || document.querySelector('.modal:not([hidden])')) return;
-    if (e.target.closest?.('iframe, video[controls], audio[controls]')) return;
+    if (!document.body.matches('.player-active:not(.source-selecting)') ||
+        document.querySelector('.modal:not([hidden]), dialog[open], .command-panel:not([hidden])')) return;
+    if (e.target.closest?.('.command-nav, #timeline-context-menu, iframe, video[controls], audio[controls]')) return;
     if (e.key === ' ' && e.target.closest?.('button, a[href], [role=button], summary')) return;
     if (e.metaKey || ((e.ctrlKey || e.altKey) && !['ArrowLeft', 'ArrowRight'].includes(e.key))) return;
     const key = e.key.toLowerCase();
@@ -94,6 +95,7 @@ function initShortcuts() {
     }
     // Space bar: play/pause
     else if (e.key === ' ') {
+      if (document.body.classList.contains('desktop-youtube')) return;
       e.preventDefault();
       document.getElementById('play-pause-btn')?.click();
     }

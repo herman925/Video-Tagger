@@ -55,6 +55,7 @@ async function checkIntervalSession(page, desktop) {
   assert.equal(type, 'beforeunload');
   assert.ok(await add.isEnabled());
 
+  if (!await control('export-btn').isVisible()) await control('menu-file').click();
   let csv;
   if (desktop) {
     await control('export-btn').click();
@@ -108,29 +109,31 @@ async function checkIntervalSession(page, desktop) {
 
   await start.click();
   await end.click();
-  const load = async data => {
+  const chooseSession = async () => {
     const choosing = page.waitForEvent('filechooser');
-    await control('load-btn').click();
-    const dialogEvent = page.waitForEvent('dialog');
-    await (await choosing).setFiles({
-      name: 'fixture.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)),
-    });
-    const message = await dialogEvent;
-    const text = message.message();
-    await message.accept();
-    return text;
+    await page.evaluate(() => VideoTagger.core.openSource('session'));
+    return choosing;
   };
-  const picking = page.waitForEvent('filechooser');
-  await control('load-btn').click();
-  await (await picking).setFiles([]);
+  const load = async data => {
+    const choosing = await chooseSession();
+    await choosing.setFiles({
+      name:'fixture.json', mimeType:'application/json', buffer:Buffer.from(JSON.stringify(data)),
+    });
+  };
+  await (await chooseSession()).setFiles([]);
   assert.ok(await add.isEnabled());
-  assert.match(await load({ tags: [], vid: 42 }), /failed/i);
-  assert.match(await load({ tags: [42], vid: 'BAD' }), /failed/i);
+  for (const invalid of [{tags:[], vid:42}, {tags:[42], vid:'BAD'}]) {
+    await load(invalid);
+    await control('source-match').filter({hasText:/failed/i}).waitFor();
+    await control('cancel-source').click();
+  }
   assert.deepEqual(await rows.allInnerTexts(), before);
   assert.ok(await add.isEnabled(), 'A failed replacement preserves the draft');
   await control('save-btn').click();
   assert.deepEqual(JSON.parse(await page.evaluate(() => window.savedJson)), saved);
-  assert.match(await load(saved), /session loaded/i);
+  page.once('dialog', dialog => dialog.accept());
+  await load(saved);
+  await control('session-save-status').filter({hasText:/session loaded/i}).waitFor();
   assert.deepEqual(await rows.allInnerTexts(), before);
   assert.ok(await start.isEnabled());
   assert.ok(await add.isDisabled());
@@ -141,16 +144,15 @@ async function checkIntervalSession(page, desktop) {
   await cancel.click();
   assert.equal(await unloadWarns(), false);
 
-  await remarks.fill('Home reset fixture');
-  await page.getByRole('button', { name: 'Home', exact: true }).click();
-  assert.ok(await control('local-video-input').isVisible());
-  assert.equal(await unloadWarns(), false);
-  assert.equal(await rows.count(), 0);
-  assert.ok(await cancel.isDisabled());
+  await remarks.fill('Keep this draft');
+  await page.evaluate(() => VideoTagger.core.openSource('youtube'));
   await control('local-video-input').setInputFiles({
-    name: 'invalid.webm', mimeType: 'video/webm', buffer: Buffer.from('Invalid fixture'),
+    name:'invalid.webm', mimeType:'video/webm', buffer:Buffer.from('Invalid fixture'),
   });
-  await control('local-media-error').filter({ hasText: /could not be opened/i }).waitFor();
-  assert.equal(await unloadWarns(), false);
+  await control('local-media-error').filter({hasText:/could not be opened/i}).waitFor();
+  await control('cancel-source').click();
+  assert.equal(await unloadWarns(), true);
+  assert.deepEqual(await rows.allInnerTexts(), before);
+  assert.equal(await remarks.inputValue(), 'Keep this draft');
 }
 module.exports = { checkIntervalSession };

@@ -15,11 +15,11 @@ function withFields(staged, run) {
   });
 }
 
-async function loadSession(page, vid) {
+async function loadSession(page, vid, source = '課室.v2.webm') {
   const chooser = page.waitForEvent('filechooser');
-  await page.locator('#load-btn').click();
+  await page.evaluate(() => VideoTagger.core.openSource('session'));
   await (await chooser).setFiles({ name: 'legacy.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({
-    videoSource: 'legacy.mov', vid,
+    videoSource: source, vid,
     tags: [{ start: 1, end: 2, label: '9999', languages: ['Mandarin'], remarks: '備註' }],
   })) });
   await page.locator('#tag-list-body').getByText('備註', { exact: true }).waitFor();
@@ -42,14 +42,14 @@ async function mockYouTube(page) {
 }
 
 function getId(page) { return page.locator('#vid-input').inputValue(); }
-function home(page) { return page.locator('[data-home-trigger]:visible').first().click(); }
+function chooseSource(page) { return page.evaluate(() => VideoTagger.core.openSource('youtube')); }
 
 async function local(page, name) {
   await page.locator('#local-video-input').setInputFiles({ name, mimeType: 'video/webm', buffer: await readFile(fixture) });
   await page.waitForFunction(() => document.body.classList.contains('local-media-active'));
 }
 
-test('local readiness suggests a Unicode filename stem, never resets a manual clear, and Home starts fresh', async () => {
+test('local readiness suggests a Unicode filename stem, never resets a manual clear, and a confirmed replacement starts fresh', async () => {
   await withFields(false, async (page, url) => {
     await page.goto(url);
     await page.locator('#local-video-input').setInputFiles([]);
@@ -64,10 +64,10 @@ test('local readiness suggests a Unicode filename stem, never resets a manual cl
     await page.locator('#vid-input').fill('');
     await page.locator('#video').dispatchEvent('canplay');
     assert.equal(await getId(page), '');
-    await home(page);
+    await chooseSource(page);
     await page.locator('#local-video-input').setInputFiles(fixture);
     await page.waitForFunction(() => document.body.classList.contains('local-media-active'));
-    assert.equal(await getId(page), 'local-mode');
+    await page.waitForFunction(() => window.currentVID === 'local-mode');
     await page.setViewportSize({ width: 370, height: 650 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   });
@@ -101,7 +101,7 @@ test('web YouTube suggests the video ID only on playback readiness and preserves
     await last('onError', 100);
     await last('onStateChange', 5);
     assert.equal(await getId(page), '');
-    await home(page);
+    await chooseSource(page);
     await open();
     await page.evaluate(() => webPlayers[0].emit('onStateChange', 5));
     assert.equal(await getId(page), '');
@@ -111,11 +111,11 @@ test('web YouTube suggests the video ID only on playback readiness and preserves
     await page.locator('#vid-input').fill('My recording');
     await last('onStateChange', 1);
     assert.equal(await getId(page), 'My recording');
-    await home(page);
+    await chooseSource(page);
     await open();
-    await page.locator('#vid-input').fill('Typed during load');
+    await page.locator('#cancel-source').click();
     await last('onStateChange', 5);
-    assert.equal(await getId(page), 'Typed during load');
+    assert.equal(await getId(page), 'My recording');
   });
 });
 
@@ -124,11 +124,11 @@ test('an existing session keeps its ID even when YouTube becomes ready later', a
     await mockYouTube(page);
     for (const vid of ['舊 ID 42', '', undefined]) {
       await page.goto(url);
-      await page.locator('#youtube-url').fill(watch);
-      await page.locator('#load-youtube-btn').click();
+      const loading = loadSession(page, vid, watch);
+      await page.waitForFunction(() => window.webPlayers?.length > 0);
       await page.evaluate(() => webPlayers[0].emit('onReady'));
-      await loadSession(page, vid);
       await page.evaluate(() => webPlayers[0].emit('onStateChange', 5));
+      await loading;
       assert.equal(await getId(page), vid ?? '');
     }
   });
@@ -157,14 +157,14 @@ test('staged Windows defers the suggestion through failed and cancelled opens', 
     assert.equal(await getId(page), '');
     await page.evaluate(() => { qa.mode = 'wait'; });
     await submit();
-    await home(page);
+    await chooseSource(page);
     await page.evaluate(() => qa.complete());
     await page.waitForFunction(() => qa.closed);
     assert.equal(await getId(page), '');
     await page.evaluate(() => { qa.mode = 'accept'; });
     await page.locator('#desktop-youtube-url').fill(watch);
     await submit();
-    await page.locator('#vid-input').waitFor();
+    await page.locator('#desktop-youtube-preview').waitFor();
     assert.equal(await getId(page), '');
     await page.evaluate(() => { qa.duration = 30; });
     await page.waitForFunction(() => document.querySelector('#vid-input').value === 'M7lc1UVf-VE', null, { timeout: 4000 });
@@ -190,6 +190,7 @@ test('a cued YouTube video can report its duration after the state event', async
 });
 
 async function downloadText(page, buttonId) {
+  if (!await page.locator(buttonId).isVisible()) await page.locator('#menu-file').click();
   const nextDownload = page.waitForEvent('download');
   await page.locator(buttonId).click();
   return readFile(await (await nextDownload).path(), 'utf8');
@@ -227,9 +228,9 @@ test('session JSON and CSV keep the chosen ID and language values for each inter
 
     await loadSession(page, '記錄 42');
     const reopened = JSON.parse(await downloadText(page, '#save-btn'));
-    assert.deepEqual(reopened, { videoSource: 'legacy.mov', vid: '記錄 42',
+    assert.deepEqual(reopened, { videoSource: '課室.v2.webm', vid: '記錄 42',
       tags: [{ start: 1, end: 2, label: '9999', languages: ['Mandarin'], remarks: '備註' }] });
     assert.equal(await downloadText(page, '#export-btn'), header +
-      '"legacy.mov","記錄 42",1.000,2.000,00:00:01.000,00:00:02.000,0,0,1,"備註"\n');
+      '"課室.v2.webm","記錄 42",1.000,2.000,00:00:01.000,00:00:02.000,0,0,1,"備註"\n');
   });
 });

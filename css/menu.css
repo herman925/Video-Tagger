@@ -1,0 +1,100 @@
+.split-bench .app-header,
+.split-bench.player-active .app-header {
+  position: relative;
+  z-index: 20;
+  background: var(--bench-soft);
+  border-bottom: 1px solid var(--bench-line);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.split-bench .app-header .app-header-inner {
+  position: relative;
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 16px;
+  width: min(calc(100% - 24px), 1328px);
+  max-width: none;
+  min-height: 42px;
+  height: auto;
+  padding: 0;
+}
+.app-header .app-brand { gap: 8px; }
+.split-bench .app-header .brand-title {
+  font: 600 1rem/1.2 'Plus Jakarta Sans', Inter, 'Segoe UI', sans-serif;
+  color: var(--bench-ink);
+  white-space: nowrap;
+}
+.command-nav { display: flex; gap: 2px; align-items: center; font: 500 .8125rem/1.4 Inter, 'Segoe UI', sans-serif; }
+.command-group { position: relative; }
+.command-nav button {
+  box-sizing: border-box;
+  display: block;
+  min-height: 32px;
+  margin: 0;
+  border: 0;
+  border-radius: 4px;
+  padding: 4px 8px;
+  background: transparent;
+  color: var(--bench-ink);
+  font: inherit;
+  text-align: start;
+  text-transform: none;
+  letter-spacing: normal;
+  box-shadow: none;
+  transform: none;
+}
+.command-nav button:not(:disabled):hover,
+.command-nav button[aria-expanded=true],
+.command-nav button[aria-pressed=true] { background: var(--bench-selected); color: var(--bench-accent); }
+.command-nav button[aria-pressed=true]::after { content: '✓' / ''; float: right; }
+.command-nav button:disabled { cursor: default; color: var(--bench-muted); opacity: .65; }
+.command-nav .command-panel {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: calc(100% + 2px);
+  inset-inline-start: 0;
+  box-sizing: border-box;
+  width: min(16rem, calc(100vw - 24px));
+  max-height: calc(100dvh - 52px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  border: 1px solid var(--bench-edge);
+  border-radius: 6px;
+  color: var(--bench-ink);
+  background: var(--bench-paper);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 14%);
+}
+.command-panel button { width: 100%; }
+.command-nav [hidden] { display: none !important; }
+.command-panel .spreadsheet-actions { display: grid; gap: 0; }
+.command-panel .spreadsheet-actions svg { display: none; }
+.command-panel .bench-spreadsheet,
+.command-panel label,
+.command-panel [data-set-review="list"],
+.command-panel #theme-toggle-header { border-block-start: 1px solid var(--bench-line); border-start-start-radius: 0; border-start-end-radius: 0; }
+.command-panel label, .command-panel p { display: block; margin: 0; padding: 6px 8px; color: var(--bench-muted); }
+.command-panel #interface-language { max-width: none; width: calc(100% - 16px); margin: 0 8px 4px; color: var(--bench-ink); background: var(--bench-paper); }
+.split-bench .command-nav :is(select,button):focus-visible { outline: 2px solid var(--bench-accent); outline-offset: -2px; }
+#shortcut-help-modal .modal-dialog { max-width: 44rem; }
+#shortcut-help-modal .modal-content { background: var(--bench-paper); color: var(--bench-ink); border: 1px solid var(--bench-line); border-radius: 8px; }
+#shortcut-help-modal .shortcuts-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+#shortcut-help-modal .shortcut-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-block: 8px; border-bottom: 1px solid var(--bench-line); }
+#shortcut-help-modal .kbd { white-space: nowrap; font-family: var(--bench-mono); }
+#shortcut-help-modal .help-provider-playback,
+.desktop-youtube #shortcut-help-modal .help-workbench-playback { display: none; }
+.desktop-youtube #shortcut-help-modal .help-provider-playback { display: block; }
+@media (max-width: 640px) {
+  .split-bench .app-header .app-header-inner { gap: 8px; justify-content: space-between; }
+  .command-group { position: static; }
+  .command-nav .command-panel { inset-inline-start: auto; inset-inline-end: 0; }
+}
+@media (max-width: 380px) {
+  .app-header .app-brand svg { display: none; }
+  .command-nav { gap: 0; }
+  .command-nav button[aria-controls] { padding-inline: 5px; }
+}
+@media (max-width: 500px) {
+  #shortcut-help-modal .shortcuts-grid { grid-template-columns: 1fr; }
+}

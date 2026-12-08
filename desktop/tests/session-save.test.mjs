@@ -25,20 +25,16 @@ function workbench({ showSaveFilePicker, saveSession, rejectDownload } = {}) {
   const status = statusElement();
   const handlers = {};
   const button = id => ({ addEventListener: (type, callback) => { handlers[id] = callback; } });
-  const vidInput = { value: '' };
-  const ids = { 'save-btn': button('save'), 'load-btn': button('load'), 'session-save-status': status, 'vid-input': vidInput };
+  const state = Object.assign(statusElement(), {dataset:{}});
+  const ids = { 'save-btn': button('save'), 'session-save-status': status, 'session-state':state };
   const downloads = [];
-  let fileToLoad;
   const document = Object.assign(new EventTarget(), {
     getElementById: id => ids[id],
     createElement: tag => ({
-      addEventListener(type, fn) { this[`on${type}`] = fn; },
       click() {
         if (tag === 'a') {
           if (rejectDownload) throw Error('Blocked');
           downloads.push(this.download);
-        } else if (tag === 'input') {
-          this.onchange({ target: { files: [fileToLoad] } });
         }
       },
       remove() {},
@@ -47,12 +43,11 @@ function workbench({ showSaveFilePicker, saveSession, rejectDownload } = {}) {
   });
   const alerts = [];
   const context = localizedContext({ window, document, URL, Blob, setTimeout, alert: msg => alerts.push(msg),
-    FileReader: class { readAsText(file) { this.onload({ target: { result: file } }); } },
   });
   vm.runInContext(`${core}\n${saveScript}\ninitSaveLoad();`, context);
   window.markDirty();
-  return { window, status, downloads, alerts, save: handlers.save,
-    load(text) { fileToLoad = text; handlers.load(); },
+  return { window, document, status, state, downloads, alerts, save: handlers.save,
+    parse(text) { return context.parseSession(text); },
     dirty() {
       const event = new Event('beforeunload', { cancelable: true });
       window.dispatchEvent(event);
@@ -102,12 +97,8 @@ test('a picker save confirms only after closing the writable and its JSON can re
   assert.equal(app.dirty(), false);
   assert.match(app.status.textContent, /saved.*renamed\.json/i);
   assert.deepEqual(JSON.parse(text), expected);
-  const fresh = workbench();
-  fresh.load(text);
-  assert.deepEqual(JSON.parse(JSON.stringify(fresh.window._timelineTags)), expected.tags);
-  assert.equal(fresh.window.currentVID, 'UNIT');
-  assert.equal(fresh.window.currentVideoSource, 'recording.mp4');
-  assert.equal(fresh.dirty(), false);
+  const decoded = app.parse(text);
+  assert.deepEqual(JSON.parse(JSON.stringify(decoded)), {source: expected.videoSource, vid:'UNIT', tags:expected.tags});
 });
 
 for (const [name, picker, feedback] of [
@@ -147,13 +138,18 @@ test('an in-flight save cannot change the state or feedback of a subsequently lo
   } }) });
   const saving = app.save();
   assert.deepEqual(app.downloads, []);
-  app.load(JSON.stringify({ videoSource: 'second.mp4', vid: 'SECOND', tags: [] }));
+  // The source controller has committed a different, verified recording.
+  app.window._timelineTags = [];
+  app.window.currentVideoSource = 'second.mp4';
+  app.window.currentVID = 'SECOND';
+  app.window.markSaved();
+  app.status.firstChild.data = 'Session loaded!';
   app.window.markDirty();
   closing.resolve();
   await saving;
   assert.equal(app.window.currentVID, 'SECOND');
   assert.equal(app.dirty(), true);
-  assert.equal(app.status.textContent, '');
+  assert.equal(app.status.textContent, 'Session loaded!');
 });
 
 for (const [name, write, feedback, dirty] of [
@@ -172,3 +168,20 @@ for (const [name, write, feedback, dirty] of [
     assert.match(app.status.textContent, feedback);
   });
 }
+
+test('recording state keeps a draft visible across saves and tracks later edits', () => {
+  const app = workbench();
+  assert.equal(app.state.textContent, 'Unsaved changes');
+  app.window.hasIntervalDraft = () => true;
+  app.document.dispatchEvent(new Event('video-tagger:draft-change'));
+  assert.equal(app.state.textContent, 'Unsaved changes · Interval draft');
+  app.window.markSaved();
+  assert.equal(app.state.textContent, 'Saved · Interval draft');
+  assert.equal(app.state.dataset.pending, 'true');
+  app.window.hasIntervalDraft = () => false;
+  app.document.dispatchEvent(new Event('video-tagger:draft-change'));
+  assert.equal(app.state.textContent, 'Saved');
+  assert.equal(app.state.dataset.pending, 'false');
+  app.window.markDirty();
+  assert.equal(app.state.textContent, 'Unsaved changes');
+});

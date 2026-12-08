@@ -69,7 +69,8 @@ withWorkbench(false, async (page, url) => {
   await playbackError.waitFor();
   await checkMode(page, 'Audio-only — picture hidden');
   assert.ok(await interval.isVisible());
-  await page.getByRole('button', { name: 'Home', exact: true }).click();
+  await page.evaluate(() => VideoTagger.core.openSource('youtube'));
+  page.once('dialog', d => d.accept());
   await picker.setInputFiles(fixture);
   await checkMode(page, 'Audio-only — picture hidden');
   assert.equal(await playbackError.count(), 0);

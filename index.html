@@ -18,6 +18,8 @@
   <link rel="stylesheet" href="css/compact-controls.css">
   <link rel="stylesheet" href="css/workbench.css">
   <link rel="stylesheet" href="css/typography.css">
+  <link rel="stylesheet" href="css/menu.css">
+  <link rel="stylesheet" href="css/opener.css">
   <script src="https://cdn.plyr.io/3.7.8/plyr.polyfilled.js"></script>
 </head>
 <body class="split-bench">
@@ -42,58 +44,97 @@
         <svg class="bench-icon" aria-hidden="true"><use href="#bench-movie"/></svg>
         <h1 class="brand-title">Video Tagger</h1>
       </div>
-      <div class="app-actions">
-        <select id="interface-language" aria-label="Interface language" title="Interface language">
-          <option value="en" lang="en">English</option>
-          <option value="zh-Hant" lang="zh-Hant">繁體中文</option>
-          <option value="zh-Hans" lang="zh-Hans">简体中文</option>
-        </select>
-        <button class="icon-btn" type="button" aria-label="Home" title="Home" data-home-trigger>
-          <svg class="bench-icon" aria-hidden="true"><use href="#bench-home"/></svg>
-        </button>
-        <button class="icon-btn" type="button" aria-label="Keyboard Help" title="Keyboard Help" data-keyboard-help>
-          <svg class="bench-icon" aria-hidden="true"><use href="#bench-help"/></svg>
-        </button>
-        <button class="icon-btn" id="theme-toggle-header" type="button" aria-label="Toggle theme" title="Toggle theme">
-          <svg class="bench-icon" aria-hidden="true"><use href="#bench-moon"/></svg><svg class="bench-icon" aria-hidden="true"><use href="#bench-sun"/></svg>
-        </button>
-      </div>
+      <nav class="command-nav" aria-label="Application commands">
+        <div class="command-group">
+          <button type="button" id="menu-file" aria-expanded="false" aria-controls="file-commands">File</button>
+          <div id="file-commands" class="command-panel" role="group" aria-labelledby="menu-file" hidden>
+            <button type="button" data-open-source="local">Open local file…</button>
+            <button type="button" data-open-source="youtube">Open YouTube link…</button>
+            <button type="button" id="menu-open-session" data-open-source="session">Open session (.json)…</button>
+            <button type="button" data-click-control="#save-btn">Save session (.json)</button>
+            <div class="bench-spreadsheet" role="group" aria-label="Spreadsheet export">
+              <div class="spreadsheet-actions">
+                <button id="export-btn" type="button" class="btn-outline"><svg class="bench-icon" aria-hidden="true"><use href="#bench-export"/></svg>Export CSV</button>
+                <button id="export-xlsx-btn" type="button" class="btn-outline">Export Excel (.xlsx)</button>
+              </div>
+              <p id="csv-status" class="bench-hint" role="status" aria-atomic="true">Your browser chooses the download location.</p>
+            </div>
+          </div>
+        </div>
+        <div class="command-group">
+          <button type="button" id="menu-playback" aria-expanded="false" aria-controls="playback-commands">Playback</button>
+          <div id="playback-commands" class="command-panel" role="group" aria-labelledby="menu-playback" hidden>
+            <p class="provider-controls" hidden>Use the video frame to play, pause, adjust speed or mute.</p>
+            <button type="button" data-click-control="#play-pause-btn">Play/Pause</button>
+            <button type="button" data-focus-control="#jump-time-input">Jump to time</button>
+            <button type="button" data-focus-control=".playback-speed-control">Playback speed</button>
+            <button type="button" data-focus-control="#volume-slider">Volume</button>
+            <button type="button" data-toggle-mute>Mute</button>
+          </div>
+        </div>
+        <div class="command-group">
+          <button type="button" id="menu-view" aria-expanded="false" aria-controls="view-commands">View</button>
+          <div id="view-commands" class="command-panel" role="group" aria-labelledby="menu-view" hidden>
+            <button type="button" data-set-layout="workbench">Workbench</button>
+            <button type="button" data-set-layout="focus">Focus view</button>
+            <button type="button" data-set-review="list">Tag list</button>
+            <button type="button" data-set-review="summary">Tag summary</button>
+            <button type="button" id="theme-toggle-header">Toggle theme</button>
+            <label for="interface-language">Interface language</label>
+            <select id="interface-language">
+              <option value="en" lang="en">English</option>
+              <option value="zh-Hant" lang="zh-Hant">繁體中文</option>
+              <option value="zh-Hans" lang="zh-Hans">简体中文</option>
+            </select>
+          </div>
+        </div>
+        <div class="command-group">
+          <button type="button" id="menu-help" aria-expanded="false" aria-controls="help-commands">Help</button>
+          <div id="help-commands" class="command-panel" role="group" aria-labelledby="menu-help" hidden>
+            <button type="button" data-keyboard-help>Keyboard Shortcuts</button>
+          </div>
+        </div>
+      </nav>
     </div>
   </header>
   <div id="app-container">
 
     <section id="video-section" class="panel">
-      <div id="video-hero" class="landing-hero">
-
-        <div class="hero-content">
-          <div class="hero-text">
-            <h1 class="hero-title">Video Tagger</h1>
-            <p class="hero-subtitle">Upload a local video or provide a YouTube link to start tagging intervals effortlessly.</p>
-          </div>
-          <div class="hero-card">
-            <div class="hero-field">
-              <label class="hero-label" for="local-video-input">Load Local Video</label>
-              <div class="file-input-wrapper localized-file-input">
-                <span id="local-file-caption" aria-hidden="true">Choose file</span>
-                <input type="file" id="local-video-input" accept="video/*" aria-describedby="local-media-error" />
-              </div>
-              <p id="local-media-error" class="local-media-error" role="alert"></p>
-            </div>
-            <div class="hero-divider-row">
-              <div class="hero-hr"></div>
-              <span class="hero-or">OR</span>
-              <div class="hero-hr"></div>
-            </div>
-            <div class="hero-field">
-              <label class="hero-label" for="youtube-url">YouTube URL</label>
-              <input type="url" id="youtube-url" class="hero-input" placeholder="e.g., https://www.youtube.com/watch?v=..." />
-            </div>
-            <div class="hero-submit">
-              <button id="load-youtube-btn" class="hero-btn-primary">Open</button>
-            </div>
-          </div>
+      <section id="video-hero" aria-labelledby="opener-title">
+        <h1 id="opener-title">Open a recording or resume a session</h1>
+        <p class="opener-intro">Mark intervals with tags and remarks, then save your session or export a spreadsheet.</p>
+        <div class="source-options">
+          <section class="source-card">
+            <svg class="bench-icon" aria-hidden="true"><use href="#bench-folder"/></svg>
+            <h2>Open local media</h2>
+            <p>Choose a video or audio file from your device. Local recordings start in audio-only mode.</p>
+            <label class="source-file-action">
+              <span id="local-file-caption">Choose local file</span>
+              <input type="file" id="local-video-input" accept="video/*,audio/*" aria-describedby="local-media-error source-match">
+            </label>
+            <p id="local-media-error" class="source-error" role="alert"></p>
+          </section>
+          <form id="youtube-form" class="source-card" novalidate>
+            <svg class="bench-icon" aria-hidden="true"><use href="#bench-play"/></svg>
+            <h2>Open YouTube link</h2>
+            <p>Use the YouTube player to review and mark a video.</p>
+            <label for="youtube-url">YouTube URL</label>
+            <input type="url" id="youtube-url" placeholder="https://www.youtube.com/watch?v=…" aria-describedby="youtube-open-status" autocomplete="off">
+            <button type="submit" id="load-youtube-btn">Open YouTube</button>
+            <p id="youtube-open-status" role="status"></p>
+          </form>
+          <section class="source-card source-resume">
+            <div><h2>Resume session (.json)</h2>
+              <p>Open a saved session and reconnect its recording to continue tagging.</p></div>
+            <label class="source-file-action">
+              <span>Choose session file</span>
+              <input type="file" id="session-file-input" accept=".json,application/json" aria-describedby="source-match">
+            </label>
+          </section>
         </div>
-      </div>
+        <p id="source-match" role="status"></p>
+        <button id="cancel-source" type="button" hidden>Cancel</button>
+      </section>
       <section class="bench-source" aria-label="Recording details">
         <div class="bench-file"><svg class="bench-icon" aria-hidden="true"><use href="#bench-headphones"/></svg>
           <div>
@@ -106,7 +147,7 @@
           <input type="text" id="vid-input" required>
         </div>
         <div class="bench-save">
-          <span id="session-state" role="status">No changes</span>
+          <span id="session-state" role="status">New session</span>
           <button id="save-btn" type="button" class="btn-outline"><svg class="bench-icon" aria-hidden="true"><use href="#bench-save"/></svg>Save session</button>
           <button id="review-toggle" type="button" aria-expanded="false" aria-controls="workspace-review" hidden>Review</button>
         </div>
@@ -216,22 +257,6 @@
           </section>
         </div>
 
-        <section class="bench-file-actions" aria-label="File actions">
-          <div class="bench-actions">
-            <div class="bench-spreadsheet" role="group" aria-label="Spreadsheet export">
-              <div class="spreadsheet-actions">
-                <button id="export-btn" type="button" class="btn-outline"><svg class="bench-icon" aria-hidden="true"><use href="#bench-export"/></svg>Export CSV</button>
-                <button id="export-xlsx-btn" type="button" class="btn-outline">Export Excel (.xlsx)</button>
-              </div>
-              <p id="csv-status" class="bench-hint" role="status" aria-atomic="true">Your browser chooses the download location.</p>
-            </div>
-            <div class="bench-session" role="group" aria-label="Editable JSON session">
-              <span aria-hidden="true">Editable JSON</span>
-              <button id="load-btn" type="button" class="btn-outline"><svg class="bench-icon" aria-hidden="true"><use href="#bench-folder"/></svg>Load session</button>
-            </div>
-          </div>
-        </section>
-
         <section id="workspace-review" class="bench-panel bench-review" aria-label="Review">
           <div class="bench-review-head">
             <div role="tablist" aria-label="Review">
@@ -283,6 +308,7 @@
   <script src="js/core/namespace.js"></script>
   <script src="js/core/messages.js"></script>
   <script src="js/core/i18n.js"></script>
+  <script src="js/core/source.js"></script>
   <script src="js/player/state.js"></script>
   <script src="js/player/dom.js"></script>
   <script src="audioControls.js"></script>
@@ -298,6 +324,7 @@
   <script src="js/core/shortcut.js"></script>
   <script src="js/core/shortcut_help.js"></script>
   <script src="js/core/workspace.js"></script>
+  <script src="js/core/menu.js"></script>
   <script src="js/core/main.js"></script>
   <script>
     document.addEventListener('DOMContentLoaded', function() {
@@ -337,37 +364,9 @@
       window.showApp = showApp;
       // Note: Don't rename video-hero here - showApp needs to find it
       
-      // Watch for YouTube container changes
-      const ytContainer = document.getElementById('youtube-container');
-      if (ytContainer) {
-        const observer = new MutationObserver(function(mutations) {
-          if (ytContainer.querySelector('iframe')) {
-            console.log('[index] YouTube iframe detected - calling showApp');
-            setTimeout(showApp, 500);
-            observer.disconnect();
-          }
-        });
-        observer.observe(ytContainer, { childList: true, subtree: true });
-      }
-      
-      // Also listen for the existing controller's signals
-      document.addEventListener('video:loaded', function() {
-        console.log('[index] video:loaded event - calling showApp');
-        showApp();
-      });
-      
-      document.addEventListener('youtube:ready', function() {
-        console.log('[index] youtube:ready event - calling showApp');
-        showApp();
-      });
-
-      // Initialize other main script components AFTER DOM is ready
-      // The calls are inside the DOMContentLoaded listener in js/main.js
     });
   </script>
 
-  <!-- Add YouTube IFrame Player API -->
-  <script src="https://www.youtube.com/iframe_api"></script>
 
   <!-- Remarks Modal -->
   <div id="remarks-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="remarks-modal-title" hidden>

@@ -8,11 +8,12 @@ const output = join(root, 'desktop', 'generated');
 const fonts = JSON.parse(await readFile(join(root, 'fonts/manifest.json'), 'utf8'));
 const assets = [
   'css/typography.css', ...fonts.flatMap(({ font, license }) => [font, license]),
+  'css/menu.css', 'js/core/menu.js',
   'audioControls.js', 'data/preset_tags.txt',
   'css/main.css', 'css/tagging.css', 'css/video.css', 'css/modern.css',
   'css/tags.css', 'css/tagsummary.css', 'css/shortcut_help.css', 'css/modals.css',
-  'css/compact-controls.css', 'css/workbench.css',
-  'js/core/namespace.js', 'js/core/messages.js', 'js/core/i18n.js', 'js/player/state.js', 'js/player/dom.js', 'js/player/timeline.js',
+  'css/compact-controls.css', 'css/workbench.css', 'css/opener.css',
+  'js/core/source.js', 'js/core/namespace.js', 'js/core/messages.js', 'js/core/i18n.js', 'js/player/state.js', 'js/player/dom.js', 'js/player/timeline.js',
   'js/player/controller.js', 'js/core/utils.js', 'js/tagging/tag.js', 'js/tagging/tagsummary.js',
   'js/tagging/xlsx.js', 'js/tagging/export.js', 'js/tagging/save.js', 'js/core/shortcut.js', 'js/core/shortcut_help.js', 'js/core/workspace.js', 'js/core/main.js',
 ];
@@ -25,18 +26,12 @@ const change = (html, pattern, replacement) => {
 let html = await read('index.html');
 html = change(html, /<title>Video Tagger App<\/title>/, '<title>Video Tagger for Windows</title>');
 html = html.replace(/^\s*<(?:link|script)\b[^>]*(?:href|src)="https:\/\/[^>\n]*>(?:<\/script>)?\r?\n/gm, '\n');
-html = change(html, /Upload a local video or provide a YouTube link to start tagging intervals effortlessly\./,
-  'Open a local video or audio file, or tag a YouTube video in the existing video frame.');
-html = change(html, /Load Local Video/, 'Open local media');
-html = change(html, /accept="video\/\*"/, 'accept="video/*,audio/*"');
-html = change(html, /<div class="hero-field">\s*<label class="hero-label" for="youtube-url">[\s\S]*?<\/div>\s*<div class="hero-submit">[\s\S]*?<\/div>/,
-  `<form id="desktop-youtube-form" class="hero-field" novalidate>
-              <label class="hero-label" for="desktop-youtube-url">YouTube link</label>
-              <input type="url" id="desktop-youtube-url" class="hero-input" placeholder="https://www.youtube.com/watch?v=…" aria-describedby="desktop-youtube-help desktop-youtube-open-status">
-              <p id="desktop-youtube-help">Connects to YouTube and plays in the video frame. Local files stay in this workbench.</p>
-              <button type="submit" id="desktop-youtube-open" class="hero-btn-primary">Open YouTube</button>
-              <p id="desktop-youtube-open-status" role="status"></p>
-            </form>`);
+// The provider transport has its own Windows adapter and control IDs.
+html = html.replaceAll('youtube-form', 'desktop-youtube-form')
+  .replaceAll('youtube-url', 'desktop-youtube-url')
+  .replaceAll('load-youtube-btn', 'desktop-youtube-open')
+  .replaceAll('youtube-open-status', 'desktop-youtube-open-status');
+html = change(html, /<p id="source-match"/, '<div id="desktop-youtube-preview" aria-label="YouTube video frame" role="region"></div>\n        $&');
 html = change(html, /<script src="js\/player\/youtubeController\.js"><\/script>/, '<script src="desktop-youtube.js"></script>');
 html = change(html, /<div id="youtube-container" hidden><\/div>/,
   '$&\n            <div id="desktop-youtube-frame" role="region" tabindex="-1" aria-label="YouTube video frame"><p id="desktop-youtube-frame-note">Loading YouTube…</p></div>');

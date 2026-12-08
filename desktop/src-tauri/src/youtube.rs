@@ -227,7 +227,9 @@ struct Player {
 }
 
 thread_local! {
-    static PLAYER: RefCell<Option<Player>> = const { RefCell::new(None) };
+    // At most one active child plus its paused predecessor during a source change.
+    // Only the newest child may receive a frame lease.
+    static PLAYERS: RefCell<Vec<Player>> = const { RefCell::new(Vec::new()) };
     static LAST_FAILURE: RefCell<Option<(String, Snapshot)>> = const { RefCell::new(None) };
 }
 
@@ -240,15 +242,16 @@ impl Drop for Player {
 }
 
 pub fn shutdown() {
-    drop(PLAYER.with_borrow_mut(Option::take));
+    drop(PLAYERS.with_borrow_mut(std::mem::take));
 }
 
 unsafe extern "system" fn frame_tick(_: HWND, _: u32, id: usize, _: u32) {
     // A nested Windows message loop (file picker, resize) must not borrow a
     // player already being updated. The next tick will recheck the gate.
-    let closing = PLAYER.with(|slot| {
+    let closing = PLAYERS.with(|slot| {
         let mut current = slot.try_borrow_mut().ok()?;
-        let player = current.as_mut().filter(|p| p.timer == id)?;
+        let index = current.iter().position(|p| p.timer == id)?;
+        let player = &mut current[index];
         player.sync_visibility();
         if player.relay.borrow().snapshot.failure.is_some() {
             let _ = unsafe { player.audio.SetIsMuted(true) };
@@ -257,7 +260,7 @@ unsafe extern "system" fn frame_tick(_: HWND, _: u32, id: usize, _: u32) {
             let session = player.relay.borrow().session.clone();
             let snapshot = player.relay.borrow().snapshot.clone();
             LAST_FAILURE.with_borrow_mut(|last| *last = Some((session, snapshot)));
-            return current.take();
+            return Some(current.remove(index));
         }
         None
     });
@@ -301,7 +304,7 @@ impl Player {
             } else if now.saturating_duration_since(since) > PAUSE_GRACE {
                 // Muted and hidden already. Destroy the remote controller from this
                 // timer if the page does not acknowledge stopping.
-                self.relay.borrow_mut().snapshot.failure = Some("YouTube did not pause safely. Use Home to reopen it.");
+                self.relay.borrow_mut().snapshot.failure = Some("YouTube did not pause safely. Reopen the recording.");
                 return;
             }
         }
@@ -419,13 +422,18 @@ async fn ui<T: Send + 'static>(app: AppHandle, job: impl FnOnce() -> Result<T, S
 }
 
 #[tauri::command]
-pub async fn youtube_open(window: WebviewWindow, app: AppHandle, video: String, locale: Option<super::interface_language::Locale>) -> Result<String, String> {
+pub async fn youtube_open(window: WebviewWindow, app: AppHandle, video: String, locale: Option<super::interface_language::Locale>, replacing: Option<String>) -> Result<String, String> {
     if window.label() != "main" || !valid_video_id(&video) { return Err("Enter a link to one YouTube video.".into()); }
     ui(app, move || {
         if std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").is_some() {
             return Err("YouTube needs its own browser profile and cannot use a global WebView2 profile override.".into());
         }
-        if PLAYER.with_borrow(Option::is_some) { return Err("Return Home before opening another YouTube video.".into()); }
+        let available = PLAYERS.with_borrow(|players| match players.as_slice() {
+            [] => true,
+            [active] => replacing.as_deref() == Some(active.relay.borrow().session.as_str()),
+            _ => false,
+        });
+        if !available { return Err("Another YouTube video is opening.".into()); }
         let session = tempfile::Builder::new().prefix("vt-").rand_bytes(27).tempdir().map_err(fail)?;
         let id = session.path().file_name().unwrap().to_string_lossy().into_owned();
         let relay = Rc::new(RefCell::new(Relay::new(video, id.clone(), locale.unwrap_or_default())));
@@ -460,8 +468,14 @@ pub async fn youtube_open(window: WebviewWindow, app: AppHandle, video: String, 
         configure(&view, relay.clone()).map_err(fail)?;
         let timer = unsafe { SetTimer(None, 0, 65, Some(frame_tick)) };
         if timer == 0 { return Err("Could not monitor the YouTube video frame safely.".into()); }
-        PLAYER.with_borrow_mut(|p| *p = Some(Player { view, _profile: profile, _temp: session, root, audio,
-            relay, visible: false, bounds: None, lease: None, pausing: None, timer }));
+        PLAYERS.with_borrow_mut(|players| {
+            if let Some(old) = players.last_mut() {
+                old.lease = None;
+                old.sync_visibility();
+            }
+            players.push(Player { view, _profile: profile, _temp: session, root, audio,
+                relay, visible: false, bounds: None, lease: None, pausing: None, timer });
+        });
         Ok(id)
     }).await
 }
@@ -470,13 +484,15 @@ pub async fn youtube_open(window: WebviewWindow, app: AppHandle, video: String, 
 pub async fn youtube_snapshot(app: AppHandle, session: String, frame: Option<Frame>) -> Result<Snapshot, String> {
     ui(app, move || {
         let mut closing = None;
-        let snapshot = PLAYER.with_borrow_mut(|current| {
-            let Some(player) = current.as_mut().filter(|p| p.relay.borrow().session == session) else {
+        let snapshot = PLAYERS.with_borrow_mut(|current| {
+            let Some(index) = current.iter().position(|p| p.relay.borrow().session == session) else {
                 if let Some((_, snapshot)) = LAST_FAILURE.with_borrow_mut(|last| {
                     if last.as_ref().is_some_and(|(id, _)| id == &session) { last.take() } else { None }
                 }) { return snapshot; }
                 return Snapshot { state: 2, failure: Some("The YouTube player closed."), ..Default::default() };
             };
+            let frame = if index + 1 == current.len() { frame } else { None };
+            let player = &mut current[index];
             player.lease = frame.and_then(|frame| Some(FrameLease { frame, client: Client::read(player.root)?, seen: Instant::now() }));
             player.sync_visibility();
             let snapshot = {
@@ -490,7 +506,7 @@ pub async fn youtube_snapshot(app: AppHandle, session: String, frame: Option<Fra
                 }
                 relay.snapshot.clone()
             };
-            if snapshot.failure.is_some() { closing = current.take(); }
+            if snapshot.failure.is_some() { closing = Some(current.remove(index)); }
             snapshot
         });
         drop(closing);
@@ -500,8 +516,8 @@ pub async fn youtube_snapshot(app: AppHandle, session: String, frame: Option<Fra
 
 #[tauri::command]
 pub async fn youtube_control(app: AppHandle, session: String, action: Action) -> Result<(), String> {
-    ui(app, move || PLAYER.with_borrow_mut(|current| {
-        let Some(player) = current.as_mut().filter(|p| p.relay.borrow().session == session) else { return Err("The YouTube player closed.".into()); };
+    ui(app, move || PLAYERS.with_borrow_mut(|current| {
+        let Some(player) = current.last_mut().filter(|p| p.relay.borrow().session == session) else { return Err("The YouTube player closed.".into()); };
         player.sync_visibility();
         if let Action::Seek { seconds, id } = action {
             let mut relay = player.relay.borrow_mut();
@@ -521,8 +537,9 @@ pub async fn youtube_control(app: AppHandle, session: String, action: Action) ->
 #[tauri::command]
 pub async fn youtube_close(app: AppHandle, session: String) -> Result<(), String> {
     ui(app, move || {
-        let closing = PLAYER.with_borrow_mut(|p| {
-            if p.as_ref().is_some_and(|p| p.relay.borrow().session == session) { p.take() } else { None }
+        let closing = PLAYERS.with_borrow_mut(|players| {
+            let index = players.iter().position(|p| p.relay.borrow().session == session)?;
+            Some(players.remove(index))
         });
         drop(closing);
         Ok(())
