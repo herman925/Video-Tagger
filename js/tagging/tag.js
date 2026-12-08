@@ -189,13 +189,13 @@ function initTags() {
       }
       if (problem) {
         input.setAttribute("aria-invalid", "true");
-        status.textContent = problem;
+        ui.setText(status, problem);
         input.focus();
         return;
       }
       select(label);
       reset();
-      status.textContent = "Added and selected: " + label;
+      ui.setText(status, 'Added and selected: {label}', { label });
       input.focus();
     });
     return reset;
@@ -375,11 +375,15 @@ function initTags() {
       pendingTags = [];
       updateAddTagsButtonText();
     }
+    renderTagRows();
+  }
+
+  function renderTagRows() {
     tagListBody.replaceChildren();
     const sortedTags = [...window._timelineTags].sort((a, b) => a.start - b.start);
     const count = document.getElementById('bench-tag-count');
     const empty = document.getElementById('bench-tag-empty');
-    if (count) count.textContent = sortedTags.length + (sortedTags.length === 1 ? ' interval' : ' intervals');
+    if (count) ui.setText(count, sortedTags.length === 1 ? '{count} interval' : '{count} intervals', { count: sortedTags.length });
     if (empty) empty.hidden = sortedTags.length > 0;
     document.getElementById('bench-summary')?.toggleAttribute('hidden', !sortedTags.length);
     tagListBody.closest('table')?.toggleAttribute('hidden', !sortedTags.length);
@@ -402,7 +406,7 @@ function initTags() {
       for (const point of ['start', 'end']) {
         const stamp = formatTime(tag[point], true);
         const displayStamp = stamp.startsWith('00:') ? stamp.slice(3) : stamp;
-        times.append(rowButton(displayStamp, 'Seek to ' + point + ' of interval ' + (index + 1) + ': ' + stamp, () => seekPlayer(tag[point])));
+        times.append(rowButton(displayStamp, ui.message(point === 'start' ? 'Seek to start of interval {number}: {stamp}' : 'Seek to end of interval {number}: {stamp}', { number: index + 1, stamp }), () => seekPlayer(tag[point])));
       }
       timeCell.append(times);
 
@@ -410,19 +414,19 @@ function initTags() {
       const details = document.createElement('div');
       details.className = 'bench-tag-details';
       const labels = (Array.isArray(tag.label) ? tag.label : [tag.label]).filter(label => label && label !== '9999');
-      const labelText = labels.join(', ') || 'No labels';
-      const editTag = rowButton(labelText, 'Edit tags for interval ' + (index + 1) + ': ' + labelText,
+      const labelText = labels.join(', ') || ui.message('No labels');
+      const editTag = rowButton(labelText, ui.message('Edit tags for interval {number}: {labels}', { number: index + 1, labels: labelText }),
         () => { returnToRow = index; openTagLabelModal(window._timelineTags.indexOf(tag)); }, 'bench-tag-label');
       const languages = document.createElement('small');
-      languages.textContent = tag.languages?.join(', ') || 'No languages';
+      languages.textContent = tag.languages?.map(language => ui.message(language)).join(', ') || ui.message('No languages');
       const remarks = typeof tag.remarks === 'string' ? tag.remarks.trim() : '';
-      const editRemarks = rowButton(remarks || 'Add remarks', 'Edit remarks for interval ' + (index + 1) + (remarks ? ': ' + remarks : ''),
+      const editRemarks = rowButton(remarks || ui.message('Add remarks'), ui.message('Edit remarks for interval {number}{suffix}', { number: index + 1, suffix: remarks ? ': ' + remarks : '' }),
         () => { returnToRow = index; openRemarksModal(window._timelineTags.indexOf(tag)); }, 'bench-remarks');
       details.append(editTag, languages, editRemarks);
       detailCell.append(details);
 
-      const deleteBtn = rowButton('', 'Delete interval ' + (index + 1), () => {
-        if (!confirm('Are you sure you want to delete this tag?')) return;
+      const deleteBtn = rowButton('', ui.message('Delete interval {number}', { number: index + 1 }), () => {
+        if (!confirm(ui.message('Are you sure you want to delete this tag?'))) return;
         const position = window._timelineTags.indexOf(tag);
         if (position === -1) return;
         window._timelineTags.splice(position, 1);
@@ -453,10 +457,10 @@ function initTags() {
     cancelIntervalBtn.disabled = !window.hasIntervalDraft();
   }
 
-  function updateMarkStatus(message) {
+  function updateMarkStatus(message, values) {
     if (!markStatus) return;
     markStatus.toggleAttribute('data-pending', Boolean(tagInProgress));
-    markStatus.textContent = message;
+    ui.setText(markStatus, message, values);
   }
 
   function resetDraft() {
@@ -472,6 +476,7 @@ function initTags() {
   }
 
   window.renderTagList = renderTagList;
+  document.addEventListener('interface-language-change', renderTagRows);
   remarksInput?.addEventListener('input', updateDraftActions);
 
   // A held Enter must not activate the next button after focus moves.
@@ -494,7 +499,7 @@ function initTags() {
     const vidField = document.getElementById('vid-input');
     const currentVID = (vidField?.value ?? window.currentVID ?? '').trim();
     if (!currentVID) {
-      alert('Enter a Recording ID before marking an interval.');
+      alert(ui.message('Enter a Recording ID before marking an interval.'));
       vidField?.focus();
       return;
     }
@@ -505,7 +510,7 @@ function initTags() {
     const moveFocus = moveFocusAfterMark(event, startTagBtn);
     tagInProgress = { start, end: null };
     window.showStartDotOnTimeline?.(start);
-    updateMarkStatus('Start: ' + formatTime(start, true) + '. Find the end, then mark it.');
+    updateMarkStatus('Start: {time}. Find the end, then mark it.', { time: formatTime(start, true) });
     startTagBtn.disabled = true;
     endTagBtn.disabled = false;
     updateDraftActions();
@@ -516,13 +521,13 @@ function initTags() {
     if (!tagInProgress || tagInProgress.end !== null || endTagBtn.disabled) return;
     const end = getCurrentTime();
     const duration = window.ytPlayer ? window.ytPlayer.getDuration() : video?.duration;
-    const startText = 'Start: ' + formatTime(tagInProgress.start, true) + '. ';
+    const time = formatTime(tagInProgress.start, true);
     if (!Number.isFinite(end) || !(duration > 0) || end > duration) {
-      updateMarkStatus(startText + 'End time is unavailable. Try Mark End again.');
+      updateMarkStatus('Start: {time}. End time is unavailable. Try Mark End again.', { time });
       return;
     }
     if (end < tagInProgress.start) {
-      updateMarkStatus(startText + 'End cannot be before start. Seek forward and try again.');
+      updateMarkStatus('Start: {time}. End cannot be before start. Seek forward and try again.', { time });
       return;
     }
 
@@ -530,7 +535,7 @@ function initTags() {
     tagInProgress.end = end;
     endTagBtn.disabled = true;
     updateDraftActions();
-    updateMarkStatus(startText + 'End: ' + formatTime(end, true) + '. Review, then select Add Interval.');
+    updateMarkStatus('Start: {time}. End: {end}. Review, then select Add Interval.', { time, end: formatTime(end, true) });
     if (moveFocus) addIntervalBtn.focus({ preventScroll: true });
   });
 
@@ -609,9 +614,9 @@ function initTags() {
   function updateAddTagsButtonText() {
     if (!openAddTagModalBtn) return;
     if (pendingTagsFromModal.length === 0) {
-      openAddTagModalBtn.textContent = '+ Add Tags';
+      ui.setText(openAddTagModalBtn, '+ Add Tags');
     } else {
-      openAddTagModalBtn.textContent = `Edit Tags (${pendingTagsFromModal.length})`;
+      ui.setText(openAddTagModalBtn, 'Edit Tags ({count})', { count: pendingTagsFromModal.length });
     }
   }
 

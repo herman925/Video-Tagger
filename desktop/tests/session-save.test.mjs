@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
+import { localizedContext, statusElement } from './localized-vm.mjs';
 
 const read = path => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
 const core = read('js/core/main.js');
@@ -21,7 +22,7 @@ function workbench({ showSaveFilePicker, saveSession, rejectDownload } = {}) {
     assert.equal(command, 'save_session_json');
     return saveSession(args);
   } } };
-  const status = { textContent: '' };
+  const status = statusElement();
   const handlers = {};
   const button = id => ({ addEventListener: (type, callback) => { handlers[id] = callback; } });
   const vidInput = { value: '' };
@@ -45,7 +46,7 @@ function workbench({ showSaveFilePicker, saveSession, rejectDownload } = {}) {
     body: { appendChild() {} },
   });
   const alerts = [];
-  const context = vm.createContext({ window, document, URL, Blob, setTimeout, alert: msg => alerts.push(msg),
+  const context = localizedContext({ window, document, URL, Blob, setTimeout, alert: msg => alerts.push(msg),
     FileReader: class { readAsText(file) { this.onload({ target: { result: file } }); } },
   });
   vm.runInContext(`${core}\n${saveScript}\ninitSaveLoad();`, context);

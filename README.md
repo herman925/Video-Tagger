@@ -11,6 +11,8 @@ Both Windows packages need the [Microsoft Edge WebView2 Evergreen Runtime](https
 
 The optional portable cleanup tool previews which app settings and WebView2 files it can remove and asks you to confirm. It does not uninstall the app or wipe the whole profile. It leaves your media, spreadsheet exports, and JSON sessions in place.
 
+In the current source, the language selector in the header offers **English**, **繁體中文** and **简体中文**. You can switch languages while marking an interval. The workbench remembers your choice on this device and preserves shortcut keys, recording IDs, tags, remarks and export values. The linked Windows v0.1.0 packages predate the language selector.
+
 ## Tag a recording
 
 1. Open a local video, or paste a YouTube link and select **Open** (**Open YouTube** on Windows). YouTube needs internet access and a video that allows embedding. On Windows, keep the YouTube player visible while tagging.

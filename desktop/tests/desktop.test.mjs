@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
+import { localizedContext, statusElement } from './localized-vm.mjs';
 
 const root = new URL('../../', import.meta.url);
 
@@ -41,10 +42,10 @@ test('desktop CSV gets the exact UTF-8 bytes written by the web download', async
       invokeCount++;
       bytes = Buffer.from(text);
     } };
-    const document = { getElementById: id => id === 'export-btn' ? button : id === 'csv-status' ? {} : null, createElement: () => ({ click() {} }), body: { appendChild() {}, removeChild() {} } };
+    const document = { getElementById: id => id === 'export-btn' ? button : null, createElement: () => ({ click() {} }), body: { appendChild() {}, removeChild() {} } };
     const URL = { createObjectURL(blob) { bytes = blob.arrayBuffer().then(Buffer.from); return 'blob:mock'; }, revokeObjectURL() {} };
     const script = desktop ? desktopScript : webScript;
-    vm.runInNewContext(`${script}\ninitExport();`, { window, document, URL, Blob, alert: assert.fail });
+    vm.runInContext(`${script}\ninitExport();`, localizedContext({ window, document, URL, Blob, alert: assert.fail }));
     await handler();
     return { bytes: await bytes, invokeCount };
   };
@@ -63,7 +64,7 @@ test('desktop CSV gets the exact UTF-8 bytes written by the web download', async
 });
 test("Excel download is separate from CSV and preserves typed cells", async () => {
   const scriptRoot = new URL("js/tagging/", root);
-  const buttons = new Map();
+  const buttons = new Map([["csv-status", statusElement()]]);
   let requested;
   let name;
   const document = {
@@ -82,7 +83,7 @@ test("Excel download is separate from CSV and preserves typed cells", async () =
       { start: 0.125, end: 1.25, label: ["=中文,標籤", "Remarks"], languages: ["Cantonese", "Mandarin"], remarks: "=你好 & <世界> \"試\"\n_line_ _x0041_\rnext 🧪" },
     ],
   };
-  const ctx = vm.createContext({ window, document, URL: blobURL, Blob, TextEncoder, alert: assert.fail });
+  const ctx = localizedContext({ window, document, URL: blobURL, Blob, TextEncoder, alert: assert.fail });
   for (const path of ["xlsx.js", "export.js"]) {
     const script = new URL(path, scriptRoot);
     if (existsSync(script)) vm.runInContext(readFileSync(script, "utf8"), ctx);
@@ -127,7 +128,7 @@ test("Excel download is separate from CSV and preserves typed cells", async () =
 });
 
 test("Windows routes binary Excel bytes to its shared spreadsheet destination", async () => {
-  const buttons = new Map();
+  const buttons = new Map([["csv-status", statusElement()]]);
   const document = {
     getElementById(id) {
       if (!buttons.has(id)) buttons.set(id, { disabled: false, textContent: "", addEventListener(_, handler) { this.click = handler; } });
@@ -151,7 +152,7 @@ test("Windows routes binary Excel bytes to its shared spreadsheet destination", 
     assert.fail(`Unexpected command: ${command}`);
   } } } };
   const bridge = readFileSync(new URL("desktop/generated/desktop-export.js", root), "utf8");
-  vm.runInNewContext(bridge, { window, document, TextEncoder });
+  vm.runInContext(bridge, localizedContext({ window, document, TextEncoder }));
   await new Promise(resolve => setImmediate(resolve));
   const status = document.getElementById("csv-status");
   assert.equal(status.textContent, "Spreadsheet folder: Default exports");

@@ -1,0 +1,225 @@
+// Private browser context with in-process routes. Only the listed application assets can be read.
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const root = path.resolve(__dirname, '../..');
+const { withWorkbench } = require('./private-workbench.cjs');
+
+// Eight seconds of synthetic PCM silence. No files from the user's machine are opened.
+function syntheticAudio() {
+  const bytes = Buffer.alloc(44 + 8000 * 8);
+  bytes.write('RIFF'); bytes.writeUInt32LE(bytes.length - 8, 4); bytes.write('WAVEfmt ', 8);
+  bytes.writeUInt32LE(16, 16); bytes.writeUInt16LE(1, 20); bytes.writeUInt16LE(1, 22);
+  bytes.writeUInt32LE(8000, 24); bytes.writeUInt32LE(8000, 28);
+  bytes.writeUInt16LE(1, 32); bytes.writeUInt16LE(8, 34); bytes.write('data', 36);
+  bytes.writeUInt32LE(bytes.length - 44, 40); bytes.fill(128, 44);
+  return { name: 'fixture.wav', mimeType: 'audio/wav', buffer: bytes };
+}
+
+async function downloadBytes(page, id) {
+  const download = page.waitForEvent('download');
+  await page.locator(id).click();
+  return fs.readFile(await (await download).path());
+}
+
+async function sessionWorkflow(page) {
+  const picker = page.locator('#interface-language');
+  const dialogs = [];
+  page.on('dialog', async dialog => { dialogs.push(dialog.message()); await dialog.accept(); });
+  await picker.selectOption('zh-Hant');
+  assert.equal(await page.locator('#local-file-caption').innerText(), '選擇檔案');
+  await page.locator('#load-youtube-btn').click();
+  assert.equal(dialogs.pop(), '請輸入 YouTube 網址。');
+  await page.locator('#local-video-input').setInputFiles(syntheticAudio());
+  await page.locator('body.local-media-active').waitFor();
+  assert.equal(await page.locator('[data-message="recording.id"]').innerText(), '錄製識別碼');
+  assert.equal(await page.locator('#session-languages-label').innerText(), '片段語言');
+  assert.equal(await page.locator('#vid-input').inputValue(), 'fixture');
+  await page.locator('#export-btn').click();
+  assert.equal(await page.locator('#csv-status').innerText(), '沒有可匯出的標籤。');
+  await page.locator('#vid-input').fill('測試-Open');
+  await page.locator('#open-add-tag-modal-btn').click();
+  const custom = page.locator('#add-custom-tag');
+  await custom.fill('Open');
+  await custom.press('Enter');
+  assert.equal(await page.locator('#add-custom-tag-status').innerText(), '已新增並選取：Open');
+  await custom.fill('Open');
+  await custom.press('Enter');
+  assert.match(await page.locator('#add-custom-tag-status').innerText(), /相同名稱的標籤/);
+  await page.locator('#add-tag-modal-save-btn').click();
+  await page.locator('#tag-remarks-input').fill('Keyboard Help');
+  const language = page.locator('[data-lang="Mandarin"]');
+  if (await language.getAttribute('aria-pressed') !== 'true') await language.click();
+  await page.locator('#bench-capture-title').click();
+  await page.keyboard.press('i');
+  assert.ok(await page.locator('#end-tag-btn').isEnabled());
+  const draftSave = JSON.parse(await downloadBytes(page, '#save-btn'));
+  assert.equal(draftSave.tags.length, 0);
+  assert.match(await page.locator('#session-save-status').innerText(), /未包括片段草稿/);
+  await picker.selectOption('zh-Hans');
+  assert.match(await page.locator('#bench-mark-status').innerText(), /已标记起点/);
+  assert.equal(await page.locator('#vid-input').inputValue(), '測試-Open');
+  assert.equal(await page.locator('#tag-remarks-input').inputValue(), 'Keyboard Help');
+  await page.locator('#bench-capture-title').click();
+  await page.keyboard.press('ArrowRight');
+  await page.waitForFunction(() => document.querySelector('video').currentTime >= 4.9);
+  await page.keyboard.press('o');
+  assert.match(await page.locator('#bench-mark-status').innerText(), /添加片段/);
+  assert.equal(await page.locator('#tag-list-body tr').count(), 0);
+  await page.locator('#add-interval-btn').click();
+  const row = page.locator('#tag-list-body tr');
+  assert.match(await row.innerText(), /Keyboard Help/);
+  const referenceJSON = await downloadBytes(page, '#save-btn');
+  const referenceCSV = await downloadBytes(page, '#export-btn');
+  const referenceExcel = await downloadBytes(page, '#export-xlsx-btn');
+  assert.equal(referenceExcel.readUInt32LE(0), 0x04034b50);
+  const saved = JSON.parse(referenceJSON);
+  assert.equal(saved.vid, '測試-Open');
+  assert.equal(saved.tags[0].remarks, 'Keyboard Help');
+  assert.deepEqual(saved.tags[0].label, ['Open']);
+  assert.ok(saved.tags[0].languages.includes('Mandarin'));
+  assert.equal(saved.tags[0].end, 5);
+  assert.match(referenceCSV.toString(), /Cantonese,English,Mandarin/);
+  for (const locale of ['en', 'zh-Hant']) {
+    await picker.selectOption(locale);
+    await page.locator('#bench-capture-title').click();
+    await page.keyboard.press('?');
+    assert.ok(await page.locator('#shortcut-help-modal').isVisible());
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Control+ArrowLeft');
+    await page.waitForFunction(() => document.querySelector('video').currentTime === 0);
+    await page.keyboard.press('Alt+ArrowRight');
+    await page.waitForFunction(() => document.querySelector('video').currentTime === 1);
+    await page.keyboard.press('ArrowRight');
+    await page.waitForFunction(() => document.querySelector('video').currentTime === 6);
+    await page.keyboard.press('ArrowLeft');
+    await page.waitForFunction(() => document.querySelector('video').currentTime === 1);
+    await page.keyboard.press('Control+ArrowRight');
+    await page.waitForFunction(() => document.querySelector('video').currentTime === 8);
+    await page.keyboard.press('Control+ArrowLeft');
+    await page.waitForFunction(() => document.querySelector('video').currentTime === 0);
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => !document.querySelector('video').paused);
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => document.querySelector('video').paused);
+    await page.keyboard.press('ArrowRight');
+    await page.waitForFunction(() => document.querySelector('video').currentTime >= 5);
+    assert.deepEqual(await downloadBytes(page, '#save-btn'), referenceJSON);
+    assert.deepEqual(await downloadBytes(page, '#export-btn'), referenceCSV);
+    assert.deepEqual(await downloadBytes(page, '#export-xlsx-btn'), referenceExcel);
+  }
+  // Ordinary English words may also be researchers' literal tag and remark values.
+  saved.tags[0].label = ['Save'];
+  const chooser = page.waitForEvent('filechooser');
+  await page.locator('#load-btn').click();
+  await (await chooser).setFiles({ name: 'fixture.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(saved)) });
+  await page.locator('#tag-list-body .bench-tag-label').filter({ hasText: /^Save$/ }).waitFor();
+  await picker.selectOption('zh-Hans');
+  assert.equal(await page.locator('#tag-list-body .bench-tag-label').innerText(), 'Save');
+  assert.equal(await page.locator('#tag-list-body .bench-remarks').innerText(), 'Keyboard Help');
+  assert.deepEqual(JSON.parse(await downloadBytes(page, '#save-btn')), saved);
+  assert.match((await downloadBytes(page, '#export-btn')).toString(), /Mandarin,Save,Remarks/);
+  for (const [locale, customAction, added, commit] of [
+    ['en', 'Add and select', 'Added and selected: ', 'Add Interval'],
+    ['zh-Hant', '新增並選取', '已新增並選取：', '加入片段'],
+    ['zh-Hans', '添加并选择', '已添加并选择：', '添加片段'],
+  ]) {
+    await picker.selectOption(locale);
+    const label = 'Fixture-' + locale;
+    await page.locator('#open-add-tag-modal-btn').click();
+    await custom.fill(label);
+    await page.locator('#add-custom-tag-form').getByRole('button', { name: customAction }).click();
+    assert.equal(await page.locator('#add-custom-tag-status').innerText(), added + label);
+    await page.locator('#add-tag-modal-save-btn').click();
+    await page.locator('#tag-remarks-input').fill('Save');
+    await page.locator('#bench-capture-title').click();
+    await page.keyboard.press('i');
+    await page.keyboard.press('o');
+    await page.getByRole('button', { name: commit, exact: true }).click();
+    const session = JSON.parse(await downloadBytes(page, '#save-btn'));
+    assert.deepEqual(session.tags.at(-1).label, [label]);
+    assert.equal(session.tags.at(-1).remarks, 'Save');
+    assert.ok((await downloadBytes(page, '#export-btn')).toString().includes(label));
+    assert.ok((await downloadBytes(page, '#export-xlsx-btn')).includes(Buffer.from(label)));
+  }
+  await page.setViewportSize({ width: 370, height: 640 });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  console.log('PASS real local media, I / Right / O, editable values and byte-identical JSON, CSV and XLSX');
+}
+
+(async () => {
+  await withWorkbench(false, async (page, url) => {
+    page.setDefaultTimeout(4500);
+    // Exercise actual downloads through the supported fallback without invoking an OS picker.
+    await page.addInitScript(() => { window.showSaveFilePicker = undefined; });
+    await page.goto(url);
+    for (const [locale, open, help] of [
+      ['en', 'Open', 'Keyboard Shortcuts'],
+      ['zh-Hant', '開啟', '鍵盤快速鍵'],
+      ['zh-Hans', '打开', '键盘快捷键'],
+    ]) {
+      await page.locator('#interface-language').selectOption(locale);
+      assert.equal(await page.locator('html').getAttribute('lang'), locale);
+      assert.equal(await page.locator('#load-youtube-btn').innerText(), open);
+      await page.locator('#interface-language').focus();
+      await page.keyboard.press('?');
+      assert.equal(await page.locator('#shortcut-help-modal').isVisible(), false);
+      await page.locator('[data-keyboard-help]').click();
+      assert.equal(await page.locator('#shortcut-modal-title').innerText(), help);
+      assert.ok(await page.locator('kbd').allTextContents().then(keys => keys.includes('I') && keys.includes('O')));
+      await page.keyboard.press('Escape');
+    }
+    console.log('PASS language picker and keyboard help in three languages');
+    await sessionWorkflow(page);
+  });
+  await withWorkbench(true, async (desktop, url) => {
+    desktop.setDefaultTimeout(4500);
+    await desktop.addInitScript(() => {
+      window.__TAURI__ = { core: { async invoke(command) {
+        if (command === 'csv_folder') return 'C:/fixture/Open';
+        if (command === 'choose_csv_folder') throw 'Could not read or update the spreadsheet folder setting: fixture detail. Try Use default folder or check your app settings permissions.';
+        throw Error('unexpected native command');
+      } } };
+    });
+    await desktop.goto(url);
+    await desktop.locator('#interface-language').selectOption('zh-Hant');
+    assert.equal(await desktop.locator('#desktop-youtube-open').innerText(), '開啟 YouTube');
+    assert.equal(await desktop.locator('#choose-csv-folder').textContent(), '選擇資料夾');
+    await desktop.locator('#desktop-youtube-open').click();
+    assert.equal(await desktop.locator('#desktop-youtube-open-status').innerText(), '請輸入連至單一 YouTube 影片的 HTTPS 網址。');
+    await desktop.locator('#interface-language').selectOption('zh-Hans');
+    assert.equal(await desktop.locator('#desktop-youtube-open-status').innerText(), '请输入指向单个 YouTube 视频的 HTTPS 网址。');
+    assert.equal(await desktop.locator('#csv-status').textContent(), '电子表格文件夹：C:/fixture/Open');
+    await desktop.locator('#local-video-input').setInputFiles(syntheticAudio());
+    await desktop.locator('#choose-csv-folder').click();
+    assert.match(await desktop.locator('#csv-status').innerText(), /无法读取或更新电子表格文件夹设置：fixture detail/);
+    await desktop.locator('#interface-language').selectOption('zh-Hant');
+    assert.match(await desktop.locator('#csv-status').innerText(), /無法讀取或更新試算表資料夾設定：fixture detail/);
+    console.log('PASS staged Windows controls and live status switch with simulated native bridge');
+  });
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.VT_QA_CHROMIUM });
+  try {
+    const child = await browser.newContext({ serviceWorkers: 'block' });
+    const playerOrigin = 'https://vt-player.invalid';
+    const playerFiles = new Map(['index.html', 'player.js', 'player.css'].map(name =>
+      [playerOrigin + '/' + name, path.join(root, 'desktop-player/v1', name)]));
+    await child.route('**/*', route => {
+      const file = playerFiles.get(route.request().url());
+      return file && route.request().method() === 'GET' ? route.fulfill({ path: file }) : route.abort();
+    });
+    await child.addInitScript(() => {
+      const bridge = new EventTarget();
+      bridge.postMessage = () => {};
+      window.chrome.webview = bridge;
+    });
+    const childPage = await child.newPage();
+    await childPage.goto(playerOrigin + '/index.html#video=fixture0001&session=fixture1234567890&locale=zh-Hant');
+    await childPage.getByText('無法載入 YouTube 播放器。請檢查網絡連線。').waitFor({ timeout: 2500 });
+    await childPage.evaluate(() => window.chrome.webview.dispatchEvent(new MessageEvent('message', {
+      data: { video: 'fixture0001', session: 'fixture1234567890', type: 'locale', locale: 'zh-Hans' },
+    })));
+    assert.equal(await childPage.locator('#status').innerText(), '无法加载 YouTube 播放器。请检查网络连接。');
+    console.log('PASS hosted child page with simulated WebView2 messages and blocked external API');
+  } finally { await browser.close(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });

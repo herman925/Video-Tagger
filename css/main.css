@@ -274,6 +274,36 @@ body.dark-theme .file-input-wrapper input[type="file"]::file-selector-button:hov
   background: rgba(17,115,212,0.3);
 }
 
+/* The file picker keeps its native activation and keyboard focus while its caption follows the interface language. */
+.localized-file-input {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding-inline: 16px;
+  border-radius: 8px;
+  color: var(--primary);
+  background: rgba(17,115,212,0.1);
+}
+.localized-file-input input[type="file"] {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  opacity: 0;
+}
+.localized-file-input:focus-within { outline: 2px solid currentColor; outline-offset: 2px; }
+
+#interface-language {
+  max-width: 7rem;
+  min-height: 36px;
+  border: 1px solid var(--border-color, #aaa);
+  border-radius: 6px;
+  padding-inline: 6px;
+  font: inherit;
+  font-size: .875rem;
+  color: var(--text-primary);
+  background: var(--bg-primary);
+}
+
 .local-media-error {
   margin: 0.5rem 0 0;
   color: #a32020;

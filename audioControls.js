@@ -136,10 +136,10 @@
       if (iconSpan) {
         iconSpan.textContent = 'play_arrow';
       } else if (!audioToggleBtn.querySelector('svg')) {
-        audioToggleBtn.textContent = 'Play';
+        ui.setText(audioToggleBtn, 'Play');
       }
-      audioToggleBtn.setAttribute('aria-label', 'Play audio');
-      audioStatus.textContent = awaitingYouTube ? 'Loading…' : '00:00 / 00:00';
+      ui.setAttr(audioToggleBtn, 'aria-label', 'Play audio');
+      ui.setText(audioStatus, awaitingYouTube ? 'Loading…' : '00:00 / 00:00');
       if (audioProgress) {
         if (!audioProgress.dataset.scrubbing) audioProgress.dataset.scrubbing = 'false';
         audioProgress.value = 0;
@@ -206,15 +206,15 @@
     if (iconSpan) {
       iconSpan.textContent = isPlaying ? 'pause' : 'play_arrow';
     } else if (!audioToggleBtn.querySelector('svg')) {
-      audioToggleBtn.textContent = isPlaying ? 'Pause' : 'Play';
+      ui.setText(audioToggleBtn, isPlaying ? 'Pause' : 'Play');
     }
-    audioToggleBtn.setAttribute('aria-label', isPlaying ? 'Pause audio' : 'Play audio');
+    ui.setAttr(audioToggleBtn, 'aria-label', isPlaying ? 'Pause audio' : 'Play audio');
 
     const elapsed = formatMediaTime(current) + (sourceType === 'html5' && document.body.classList.contains('local-media-active') && duration > 0
       ? `.${String(Math.floor((current % 1) * 1000)).padStart(3, '0')}` : '');
     const total = formatMediaTime(duration);
     audioStatus.textContent = `${elapsed} / ${total}`;
-    audioProgress?.setAttribute('aria-valuetext', `${elapsed} of ${total}`);
+    ui.setAttr(audioProgress, 'aria-valuetext', '{elapsed} of {total}', { elapsed, total });
 
     if (audioProgress) {
       if (!audioProgress.dataset.scrubbing) {
@@ -286,9 +286,9 @@
         || (global.plyrInstance && global.plyrInstance.media?.currentSrc)
         || document.getElementById('video')?.currentSrc;
       const audioActive = mode === MEDIA_MODE.AUDIO && hasSource;
-      placeholder.textContent = audioActive ? 'Audio playback active' : 'No Video';
+      ui.setText(placeholder, audioActive ? 'Audio playback active' : 'No Video');
       if (audioActive) {
-        placeholder.dataset.placeholderNote = 'Audio mode active';
+        ui.setAttr(placeholder, 'data-placeholder-note', 'Audio mode active');
       } else {
         placeholder.removeAttribute('data-placeholder-note');
       }

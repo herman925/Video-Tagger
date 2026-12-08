@@ -124,6 +124,7 @@ enum Incoming {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields, tag = "type")]
 pub enum Action {
+    Locale { locale: super::interface_language::Locale },
     Pause,
     Seek { seconds: f64, id: u32 },
 }
@@ -160,8 +161,9 @@ fn error_message(code: u16) -> Option<&'static str> {
 }
 
 impl Relay {
-    fn new(video: String, session: String) -> Self {
-        let target = format!("{ENDPOINT}#video={video}&session={session}");
+    fn new(video: String, session: String, locale: super::interface_language::Locale) -> Self {
+        let suffix = locale.text("", "&locale=zh-Hant", "&locale=zh-Hans");
+        let target = format!("{ENDPOINT}#video={video}&session={session}{suffix}");
         Self { video, session, target, seq: 0, ready: false, opened: Instant::now(), last_clock: None,
             expected_seek: None, last_seek_id: 0, last_seek: None, snapshot: Snapshot { state: -1, ..Default::default() } }
     }
@@ -417,7 +419,7 @@ async fn ui<T: Send + 'static>(app: AppHandle, job: impl FnOnce() -> Result<T, S
 }
 
 #[tauri::command]
-pub async fn youtube_open(window: WebviewWindow, app: AppHandle, video: String) -> Result<String, String> {
+pub async fn youtube_open(window: WebviewWindow, app: AppHandle, video: String, locale: Option<super::interface_language::Locale>) -> Result<String, String> {
     if window.label() != "main" || !valid_video_id(&video) { return Err("Enter a link to one YouTube video.".into()); }
     ui(app, move || {
         if std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").is_some() {
@@ -426,7 +428,7 @@ pub async fn youtube_open(window: WebviewWindow, app: AppHandle, video: String) 
         if PLAYER.with_borrow(Option::is_some) { return Err("Return Home before opening another YouTube video.".into()); }
         let session = tempfile::Builder::new().prefix("vt-").rand_bytes(27).tempdir().map_err(fail)?;
         let id = session.path().file_name().unwrap().to_string_lossy().into_owned();
-        let relay = Rc::new(RefCell::new(Relay::new(video, id.clone())));
+        let relay = Rc::new(RefCell::new(Relay::new(video, id.clone(), locale.unwrap_or_default())));
         let root = window.hwnd().map_err(fail)?;
         let mut profile = WebContext::new(Some(session.path().to_owned()));
         let target = relay.borrow().target.clone();
@@ -549,7 +551,7 @@ mod tests {
 
     #[test]
     fn accepts_only_the_current_top_document_and_session() {
-        let mut r = Relay::new("M7lc1UVf-VE".into(), "session-one".into());
+        let mut r = Relay::new("M7lc1UVf-VE".into(), "session-one".into(), Default::default());
         let target = r.target.clone();
         let now = Instant::now();
         let ready = r#"{"type":"ready","video":"M7lc1UVf-VE","session":"session-one","seq":1}"#;
@@ -563,7 +565,7 @@ mod tests {
 
     #[test]
     fn rejects_nonclock_commands_and_only_acknowledges_the_requested_seek() {
-        let mut r = Relay::new("M7lc1UVf-VE".into(), "session-one".into());
+        let mut r = Relay::new("M7lc1UVf-VE".into(), "session-one".into(), Default::default());
         let now = Instant::now();
         let target = r.target.clone();
         let clock = |seq, seconds, seek: Option<u32>| serde_json::json!({"type":"clock","seq":seq,"video":"M7lc1UVf-VE",

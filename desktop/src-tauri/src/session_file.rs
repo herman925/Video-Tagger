@@ -45,7 +45,7 @@ fn validate_session(text: &str) -> Result<(), &'static str> {
 }
 
 #[tauri::command]
-pub async fn save_session_json(window: WebviewWindow, filename: String, text: String) -> Result<Option<PathBuf>, String> {
+pub async fn save_session_json(window: WebviewWindow, filename: String, text: String, locale: Option<super::interface_language::Locale>) -> Result<Option<PathBuf>, String> {
     if window.label() != "main" {
         return Err("Only the workbench can save a session.".into());
     }
@@ -63,11 +63,12 @@ pub async fn save_session_json(window: WebviewWindow, filename: String, text: St
         .map_err(|_| "A session save is already running.")?;
     let _busy = super::Busy(&SAVING);
     // rfd does not distinguish dismissal from a dialog error. Neither supplies a path.
+    let language = locale.unwrap_or_default();
     let selection = rfd::AsyncFileDialog::new()
         .set_parent(&window)
-        .set_title("Save Video Tagger session")
+        .set_title(language.text("Save Video Tagger session", "儲存 Video Tagger 工作階段", "保存 Video Tagger 会话"))
         .set_file_name(&filename)
-        .add_filter("Video Tagger session", &["json"])
+        .add_filter(language.text("Video Tagger session", "Video Tagger 工作階段", "Video Tagger 会话"), &["json"])
         .save_file().await;
     let Some(selection) = selection else { return Ok(None); };
     let path = selection.path().to_owned();

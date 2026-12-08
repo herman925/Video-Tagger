@@ -121,13 +121,12 @@ function spreadsheetStem(vid) {
 
 function canExportSpreadsheet(tags, vid) {
   if (tags.length && vid) return true;
-  document.getElementById('csv-status').textContent = tags.length ? 'A Recording ID is required before exporting.' : 'No tags to export!';
+  ui.setText(document.getElementById('csv-status'), tags.length ? 'A Recording ID is required before exporting.' : 'No tags to export!');
   return false;
 }
 
 function reportSpreadsheetDownload(filename) {
-  document.getElementById('csv-status').textContent =
-    `Download requested: ${filename}. Check your browser’s downloads for the destination and result.`;
+  ui.setText(document.getElementById('csv-status'), 'Download requested: {filename}. Check your browser’s downloads for the destination and result.', { filename });
 }
 
 function legacyCsvTime(seconds) {
@@ -174,6 +173,6 @@ async function exportExcel() {
     }
     reportSpreadsheetDownload(file);
   } catch (error) {
-    status.textContent = `Could not export Excel: ${error.message || error}`;
+    ui.setText(status, 'Could not export Excel: {detail}', () => ({ detail: ui.errorMessage(String(error.message || error)) }));
   }
 }
