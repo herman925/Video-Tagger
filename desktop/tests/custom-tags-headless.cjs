@@ -127,7 +127,8 @@ async function checkTags(page, url, staged) {
 
   // Import the same labels in two orders. Picker order and the spelling of a
   // suggested label must be predictable, while saved labels retain exact bytes.
-  const legacy = [['a2', '轉場', 'A10', '轉場'], '開場;安靜', ['A2', 'oep', 'OEP']];
+  const longLabel = 'Historic-' + 'x'.repeat(112); // A valid 0.1.5 label of 121 characters.
+  const legacy = [['a2', '轉場', 'A10', '轉場', longLabel], '開場;安靜', ['A2', 'oep', 'OEP']];
   const expected = ['安靜', '開場', '轉場', 'A2', 'A10', 'OEP'];
   const relevant = new Set([...expected, 'a2', 'oep', '續編']);
   await byId('open-add-tag-modal-btn').click();
@@ -144,6 +145,11 @@ async function checkTags(page, url, staged) {
     await picker.waitFor({ state: 'visible' });
     assert.deepEqual((await options(picker).allTextContents()).filter(label => relevant.has(label)), expected);
     assert.equal(await button(picker, '另一錄影').count(), 1, 'Reusable labels survive session changes');
+    await input.fill('Historic-');
+    assert.ok(await button(picker, longLabel).isVisible(), 'Existing long labels are searchable');
+    await button(picker, longLabel).click();
+    assert.equal(await button(picker, longLabel).getAttribute('aria-pressed'), 'true');
+    await button(picker, longLabel).click();
     await confirmChoices.click();
     for (let row = 1; row <= labels.length; ++row) {
       await page.getByRole('button', { name: new RegExp('^Edit tags for interval ' + row + ':') }).click();
@@ -159,6 +165,10 @@ async function checkTags(page, url, staged) {
   const previousCsv = !staged && await exportBytes('export-btn');
   const previousExcel = !staged && await exportBytes('export-xlsx-btn');
   await byId('open-add-tag-modal-btn').click();
+  await input.fill('Historic-');
+  const promoteLong = button(picker, 'Save “' + longLabel + '” to library');
+  await promoteLong.click();
+  await promoteLong.waitFor({state:'detached'});
   await input.fill('轉場');
   const promote = button(picker, 'Save “轉場” to library');
   await promote.click();
@@ -183,6 +193,7 @@ async function checkTags(page, url, staged) {
   }
   await load({...session, vid:'NEXT', tags:[]});
   await byId('open-add-tag-modal-btn').click();
+  assert.ok(await button(picker, longLabel).isVisible(), 'Explicitly promoted historical label survives a new session');
   assert.equal(await button(picker, 'A10').count(), 0);
   assert.equal(await button(picker, '轉場').count(), 0);
   assert.equal(await button(picker, 'Renamed transition').count(), 0);

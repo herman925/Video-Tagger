@@ -440,7 +440,7 @@
       <div class="modal-header"><h3 id="library-title">Manage tags</h3>
         <button type="button" class="icon-btn" data-library-close aria-label="Close">×</button>
       </div>
-      <div class="modal-body">
+      <fieldset class="modal-body" id="library-controls">
         <div class="library-tools">
           <button type="button" id="library-add" class="btn-primary">Add tag</button>
           <div class="library-disclosure">
@@ -470,8 +470,8 @@
         <p id="library-empty" hidden>No reusable tags yet.</p>
         <button type="button" id="library-empty-starter" class="library-link" data-starters hidden>Load starter tags</button>
         <ul id="library-list"></ul>
-        <p id="library-status" class="library-status" role="status"></p>
-      </div>
+        <p id="library-status" class="library-status" role="status" tabindex="-1"></p>
+      </fieldset>
       <div class="modal-footer"><button type="button" class="btn-outline" data-library-close>Done</button></div>
     </div></div>
   </div>

@@ -13,32 +13,50 @@ function initRecentSessions(openRecent) {
     request.onerror = () => reject(request.error);
   });
 
-  // Read and replace the bounded list in the same transaction so a save and
-  // an open from different windows cannot silently discard each other's entry.
-  async function entries(entry) {
+  async function historyRecord(update) {
     const db = await database;
     return new Promise((resolve, reject) => {
-      const tx = db.transaction('history', entry ? 'readwrite' : 'readonly');
+      const tx = db.transaction('history', update ? 'readwrite' : 'readonly');
       const store = tx.objectStore('history');
       const read = store.get('recent');
-      let rows;
+      let result, failure;
       read.onsuccess = () => {
-        rows = Array.isArray(read.result) ? read.result : [];
-        if (entry) {
-          rows = [entry, ...rows.filter(row => row.name !== entry.name)].slice(0, 8);
-          try {
-            store.put(rows, 'recent');
-          } catch (error) {
-            if (error.name !== 'DataCloneError' || !entry.handle) { tx.abort(); return; }
-            // Some browsers support file pickers without persistent handles.
-            rows[0] = {name:entry.name};
-            store.put(rows, 'recent');
-          }
+        // Earlier profiles stored the eight rows directly.
+        const stored = read.result;
+        const record = Array.isArray(stored?.rows) ? stored : {revision:0, rows:Array.isArray(stored) ? stored : []};
+        try {
+          result = update ? update(record) : record;
+          if (update && result) store.put(result, 'recent');
+        } catch (error) {
+          failure = error;
+          tx.abort();
         }
       };
-      tx.oncomplete = () => resolve(rows);
-      tx.onabort = () => reject(tx.error);
+      tx.oncomplete = () => resolve(result);
+      tx.onabort = () => reject(failure || tx.error);
     });
+  }
+
+  async function sameFile(row, entry) {
+    if (!row.handle || !entry.handle) return !row.handle && !entry.handle && row.name === entry.name;
+    try { return await row.handle.isSameEntry(entry.handle); }
+    catch { return false; } // An inaccessible grant cannot establish identity.
+  }
+  async function remember(entry) {
+    // Handle comparison yields outside IndexedDB. Retry if a different window
+    // committed after our snapshot and before the conditional write.
+    for (;;) {
+      const {revision, rows} = await historyRecord();
+      const matches = await Promise.all(rows.map(row => sameFile(row, entry)));
+      const next = [entry, ...rows.filter((_, i) => !matches[i])].slice(0, 8);
+      try {
+        const saved = await historyRecord(current => current.revision === revision && {revision:revision + 1, rows:next});
+        if (saved) return saved.rows;
+      } catch (error) {
+        if (!entry.handle || error.name !== 'DataCloneError') throw error;
+        entry = {name:entry.name};
+      }
+    }
   }
 
   function render(rows) {
@@ -64,7 +82,7 @@ function initRecentSessions(openRecent) {
     ui.setText(empty, 'Recent sessions are unavailable. Choose a session file to resume.');
   }
   function refresh() {
-    entries().then(render, unavailable);
+    historyRecord().then(record => render(record.rows), unavailable);
   }
   toggle.addEventListener('click', () => {
     history.hidden = !history.hidden;
@@ -79,7 +97,7 @@ function initRecentSessions(openRecent) {
     const entry = {name};
     if (handle?.kind === 'file' && handle.name === name) entry.handle = handle;
     try {
-      render(await entries(entry));
+      render(await remember(entry));
     } catch {
       unavailable();
     }

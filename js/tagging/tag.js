@@ -121,7 +121,7 @@ function initTags() {
     const imported = [...new Set(sessionLabels())].sort(comparePickerLabels);
     for (const label of [...library.tags, ...imported]) {
       const key = tagNameKey(label);
-      if (keys.has(key) || customTagProblem(label)) continue;
+      if (keys.has(key) || lib.sessionNameProblem(label)) continue;
       labels.add(label);
       keys.add(key);
     }
@@ -144,7 +144,9 @@ function initTags() {
 
   const search = document.getElementById('draft-tag-search');
   const results = document.getElementById('draft-tag-results');
+  let searchRevision = 0;
   function clearTagSearch() {
+    ++searchRevision;
     search.value = '';
     results.replaceChildren();
     results.hidden = true;
@@ -176,6 +178,9 @@ function initTags() {
     const matches = labels.filter(label => tagNameKey(label).includes(key));
     const options = [];
     const session = window._timelineTags, generation = draftGeneration;
+    const revision = searchRevision;
+    const currentDraft = () => window._timelineTags === session && draftGeneration === generation;
+    const currentSearch = () => currentDraft() && searchRevision === revision && (!inDialog || !addTagModal.hidden);
     const finish = () => {
       const restoreFocus = input === document.activeElement || list.contains(document.activeElement);
       if (inDialog) {
@@ -196,11 +201,14 @@ function initTags() {
         option.setAttribute('aria-disabled', 'true');
         try {
           await updateLibrary(operation);
-          if (window._timelineTags !== session || draftGeneration !== generation) return;
+          if (!currentDraft()) return;
           if (select) updateSelection(label, true);
+          if (!currentSearch()) return;
           if (inDialog) ui.setText(pickerStatus, select ? 'Added and selected: {label}' : 'Tag saved.', {label});
           finish();
-        } catch (error) { tagError(inDialog ? pickerStatus : results, error); }
+        } catch (error) {
+          if (currentSearch()) tagError(inDialog ? pickerStatus : results, error);
+        }
         finally { option.removeAttribute('aria-disabled'); }
       };
       return option;
@@ -214,7 +222,7 @@ function initTags() {
       if ((inDialog || key === tagNameKey(label)) && !library.tags.some(value => tagNameKey(value) === tagNameKey(label))) {
         const archived = library.archived.find(value => tagNameKey(value) === tagNameKey(label));
         options.push(createAction('Save “{label}” to library', label, state => archived
-          ? lib.restore(state, archived) : lib.create(state, label), false));
+          ? lib.restore(state, archived) : lib.create(state, label, {fromSession:true}), false));
       }
     }
     const problem = customTagProblem(raw);
@@ -236,6 +244,7 @@ function initTags() {
   syncPickerAvailability();
   function wireSearch(input, list, inDialog) {
     input.addEventListener('input', () => {
+      ++searchRevision;
       if (inDialog) pickerStatus.replaceChildren();
       searchTags(inDialog);
     });
@@ -255,8 +264,9 @@ function initTags() {
   wireSearch(search, results, false);
   wireSearch(pickerSearch, addInitialTagsList, true);
   search.addEventListener('focus', async () => {
+    const revision = searchRevision;
     try { await updateLibrary(); if (search.value && document.activeElement === search) searchTags(); }
-    catch (error) { tagError(results, error); }
+    catch (error) { if (revision === searchRevision && document.activeElement === search) tagError(results, error); }
   });
 
   function customTagForm(id, getSelection, select) {
@@ -774,8 +784,9 @@ function initTags() {
     openAddTagModalBtn.focus({preventScroll:true});
   }
   const openLibrary = window.VideoTagger.tagging.initLibraryDialog({
-    snapshot: () => library, refresh: updateLibrary, change: updateLibrary, compare: comparePickerLabels,
+    snapshot: () => library, refresh: updateLibrary, change: updateLibrary, compare: comparePickerLabels, reportError: tagError,
     returnToPicker() {
+      ++searchRevision;
       addTagModal.hidden = false;
       pickerStatus.replaceChildren();
       searchTags(true);

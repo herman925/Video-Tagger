@@ -92,6 +92,8 @@ const interfaceMessages = {
   "Tag pack imported.": ["已匯入標籤包。", "已导入标签包。"],
   "Save “{label}” to library": ["將「{label}」儲存至標籤庫", "将“{label}”保存到标签库"],
   "Could not update tags: {detail}": ["無法更新標籤：{detail}", "无法更新标签：{detail}"],
+  "Updating tags…": ["正在更新標籤…", "正在更新标签…"],
+  "Tag packs must contain valid UTF-8 text.": ["標籤包必須使用有效的 UTF-8 文字編碼。", "标签包必须使用有效的 UTF-8 文本编码。"],
   "Choose a version 1 tag pack with 1–256 tag names.": ["請選擇含 1 至 256 個標籤名稱的第 1 版標籤包。", "请选择包含 1 至 256 个标签名称的第 1 版标签包。"],
   "Tag packs must be 64 KiB or smaller.": ["標籤包大小不可超過 64 KiB。", "标签包大小不能超过 64 KiB。"],
   "Use at most 120 characters per tag.": ["每個標籤最多可用 120 個字元。", "每个标签最多可用 120 个字符。"],

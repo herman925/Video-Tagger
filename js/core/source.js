@@ -268,6 +268,38 @@ function initSourceOpener() {
     match.replaceChildren();
     return signal;
   }
+  // Keep the ordinary input for the desktop build and browsers without a usable grant picker.
+  let useFileInput = Boolean(desktop);
+  json.addEventListener('click', async event => {
+    if (useFileInput || typeof window.showOpenFilePicker !== 'function') return;
+    event.preventDefault();
+    const signal = begin();
+    expose();
+    pendingSession = null;
+    let handle;
+    try {
+      [handle] = await window.showOpenFilePicker({
+        types: [{description:ui.message('Video Tagger session'), accept:{'application/json':['.json']}}],
+      });
+      if (signal.aborted) return;
+      const file = await handle.getFile();
+      if (signal.aborted) return;
+      match.replaceChildren();
+      await openSessionFile(file, signal, handle);
+    } catch (error) {
+      if (signal.aborted) return;
+      if (error.name === 'AbortError') { leave(); return; }
+      if (!handle && ['SecurityError','NotAllowedError','NotSupportedError'].includes(error.name)) {
+        useFileInput = true;
+        json.focus();
+        if (navigator.userActivation?.isActive) json.click();
+        return;
+      }
+      match.setAttribute('data-error', '');
+      ui.setText(match, 'Failed to load session: {reason}', () => ({reason:ui.errorMessage(error.message)}));
+      json.focus();
+    }
+  });
   json.addEventListener('change', () => {
     const file = json.files[0];
     json.value = '';

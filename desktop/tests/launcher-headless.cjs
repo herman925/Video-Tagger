@@ -149,6 +149,87 @@ test('Windows recent saves store a filename only and skip canceled saves', async
   }, {channel});
 });
 
+test('ordinary JSON Browse retains the selected file only after its recording commits', async () => {
+  await withWorkbench(false, async (page, url) => {
+    await page.goto(url);
+    await page.evaluate(async () => {
+      const handle = await (await navigator.storage.getDirectory()).getFileHandle('opened.json', {create:true});
+      const writer = await handle.createWritable();
+      await writer.write(JSON.stringify({vid:'OPENED', videoSource:'demo.webm', tags:[]}));
+      await writer.close();
+      window.showOpenFilePicker = async () => [handle];
+    });
+    await page.locator('#session-file-input').click();
+    await page.locator('#source-match').filter({hasText:'demo.webm'}).waitFor({timeout:3000});
+    await page.locator('#recent-toggle').click();
+    assert.equal(await page.locator('#recent-list li').count(), 0);
+    await drop(page, ['demo.webm']);
+    await page.waitForFunction(() => window.currentVID === 'OPENED');
+    await page.locator('#recent-list button').filter({hasText:'Resume'}).waitFor({state:'attached'});
+    await page.reload();
+    await page.locator('#recent-toggle').click();
+    await page.getByRole('button', {name:'Resume opened.json'}).click();
+    await page.locator('#source-match').filter({hasText:'demo.webm'}).waitFor();
+    await drop(page, ['demo.webm']);
+    await page.waitForFunction(() => window.currentVID === 'OPENED');
+  }, {channel});
+});
+
+test('a restricted grant picker falls back to the file input and a canceled picker preserves the draft', async () => {
+  await withWorkbench(false, async (page, url) => {
+    await page.goto(url);
+    await drop(page, ['demo.webm']);
+    await page.waitForFunction(() => window.currentVID === 'demo');
+    await page.locator('#tag-remarks-input').fill('Keep this draft');
+    await page.evaluate(() => {
+      window.showOpenFilePicker = async () => { throw new DOMException('Canceled', 'AbortError'); };
+      VideoTagger.core.openSource('session');
+    });
+    await page.locator('body:not(.source-selecting)').waitFor();
+    assert.equal(await page.locator('#tag-remarks-input').inputValue(), 'Keep this draft');
+    await page.evaluate(() => {
+      window.showOpenFilePicker = async () => { throw new DOMException('Restricted', 'SecurityError'); };
+    });
+    const choosing = page.waitForEvent('filechooser', {timeout:3000});
+    await page.locator('#menu-file').click();
+    await page.locator('#menu-open-session').click();
+    await (await choosing).setFiles(session('fallback.json', 'Declined'));
+    await page.locator('body:not(.source-selecting)').waitFor();
+    assert.equal(await page.locator('#tag-remarks-input').inputValue(), 'Keep this draft');
+    assert.equal(await page.locator('#vid-input').inputValue(), 'demo');
+  }, {channel});
+});
+
+test('same-named granted files stay separately resumable and repeated saves to one file deduplicate', async () => {
+  await withWorkbench(false, async (page, url) => {
+    await page.goto(url);
+    await drop(page, ['demo.webm']);
+    await page.waitForFunction(() => window.currentVID === 'demo');
+    await page.evaluate(() => {
+      window.showSaveFilePicker = async () => {
+        const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle(window.currentVID, {create:true});
+        return dir.getFileHandle('session.json', {create:true});
+      };
+    });
+    for (const vid of ['FIRST','SECOND','FIRST']) {
+      await page.locator('#vid-input').fill(vid);
+      await page.locator('#save-btn').click();
+      await page.locator('#session-save-status').filter({hasText:/Saved session/}).waitFor();
+    }
+    await page.reload();
+    await page.locator('#recent-toggle').click();
+    const resume = page.getByRole('button', {name:'Resume session.json'});
+    await resume.first().waitFor();
+    assert.equal(await resume.count(), 2);
+    for (const [index, vid] of [[0,'FIRST'],[1,'SECOND']]) {
+      await resume.nth(index).click();
+      if (!index) await drop(page, ['demo.webm']);
+      await page.waitForFunction(expected => window.currentVID === expected, vid);
+      if (!index) await page.evaluate(() => VideoTagger.core.openSource('youtube'));
+    }
+  }, {channel});
+});
+
 test('a browser that cannot store the save handle keeps a filename hint and a successful save', async () => {
   await withWorkbench(false, async (page, url) => {
     const pageErrors = [];

@@ -46,7 +46,7 @@ Choose **Save session** beside the Recording ID, or **File → Save session (.js
 
 Choose **Browse session (.json)…** on the opening screen or **File → Open session (.json)…** while tagging. The app reuses a matching open recording, asks for the original local file by filename, or reconnects to the saved YouTube video by ID. You can drop the matching local file onto the local media card. If an older session has no source, choose the original recording yourself.
 
-**Recent sessions** lists up to eight filenames opened or successfully saved in this profile. On Windows, choose the named JSON file again. A browser can resume a file directly when its save picker supplied a handle and read permission is still granted. Otherwise, browse for the file. Unconfirmed browser downloads do not enter the list.
+**Recent sessions** lists up to eight sessions opened or successfully saved in this profile, most recent first. On Windows, choose the named JSON file again. A browser can resume a file directly when its open or save picker supplied a handle and read permission is still granted. Files with the same name retain separate entries when the browser has a handle for each. Otherwise, browse for the file. Unconfirmed browser downloads do not enter the list.
 
 Use **File** to open another local file, YouTube link or session. If there are unsaved changes or an interval draft, the app asks before replacing them once the new source is ready. Canceling or declining keeps the current recording, ID, intervals and draft. A failed or mismatched selection also leaves them available while you retry. Save explicitly before reloading or closing the app. The replacement prompt does not provide autosave or crash recovery.
 

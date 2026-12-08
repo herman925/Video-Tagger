@@ -25,6 +25,8 @@ async function withWorkbench(staged, run, { channel, profile } = {}) {
   const browser = profile ? null : await chromium.launch(launch);
   const context = profile ? await chromium.launchPersistentContext(profile, {...launch, ...options}) : await browser.newContext(options);
   try {
+    // Automate the input fallback by default. Grant tests supply a picker backed by real profile files.
+    await context.addInitScript(() => { window.showOpenFilePicker = undefined; });
     await context.route('**/*', async route => {
       const url = route.request().url();
       if (route.request().method() === 'GET') {

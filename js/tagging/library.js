@@ -10,18 +10,20 @@
   const duplicate = 'A tag with that name already exists. Choose it from the list.';
   const empty = () => ({tags: [], archived: [], packs: []});
 
-  function problem(label) {
+  function sessionNameProblem(label) {
     if (typeof label !== 'string' || !key(label)) return 'Enter a tag name.';
     if (reserved.has(key(label))) return 'That name is reserved. Choose a different tag name.';
     if (/[,;"\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(label) || /^[=+@-]/.test(key(label))) {
       return 'For CSV export, avoid commas, semicolons, quotes and control characters, and don’t start with =, +, @ or -.';
     }
-    if (Array.from(label.trim()).length > 120) return 'Use at most 120 characters per tag.';
     return '';
   }
 
-  function valid(label) {
-    const error = problem(label);
+  function problem(label) {
+    return sessionNameProblem(label) || (Array.from(label.trim()).length > 120 ? 'Use at most 120 characters per tag.' : '');
+  }
+  function valid(label, check) {
+    const error = check(label);
     if (error) throw Error(error);
     return label.trim();
   }
@@ -32,12 +34,12 @@
     if (pack?.version !== 1 || !Array.isArray(pack.tags) || !pack.tags.length || pack.tags.length > 256) {
       throw Error(invalidPack);
     }
-    return pack.tags.map(valid);
+    return pack.tags.map(label => valid(label, problem));
   }
   function add(state, labels, pack) {
     if (pack && state.packs.includes(pack)) return;
     const known = new Set([...state.tags, ...state.archived].map(key));
-    for (const label of labels.map(valid)) {
+    for (const label of labels.map(label => valid(label, problem))) {
       if (!known.has(key(label))) state.tags.push(label);
       known.add(key(label));
     }
@@ -49,7 +51,7 @@
     return index;
   }
   function rename(state, previous, next) {
-    const label = valid(next);
+    const label = valid(next, problem);
     const index = position(state.tags, previous);
     if ([...state.tags, ...state.archived].some(value => value !== previous && key(value) === key(label))) throw Error(duplicate);
     state.tags[index] = label;
@@ -62,8 +64,8 @@
     state.archived.splice(position(state.archived, label), 1);
     state.tags.push(label);
   }
-  function create(state, raw) {
-    const label = valid(raw);
+  function create(state, raw, {fromSession = false} = {}) {
+    const label = valid(raw, fromSession ? sessionNameProblem : problem);
     if (state.archived.some(value => key(value) === key(label))) throw Error('Restore this tag from Archived tags.');
     if (state.tags.some(value => key(value) === key(label))) throw Error(duplicate);
     state.tags.push(label);
@@ -97,7 +99,7 @@
         try {
           state = request.result === undefined ? empty() : request.result;
           if (![state.tags, state.archived, state.packs].every(Array.isArray) ||
-              [...state.tags, ...state.archived].some(label => problem(label))) throw Error('The saved tag library is invalid.');
+              [...state.tags, ...state.archived].some(label => sessionNameProblem(label))) throw Error('The saved tag library is invalid.');
           if (change) { change(state); store.put(state, 'tags'); }
         } catch (error) { failure = error; tx.abort(); }
       };
@@ -106,6 +108,6 @@
     });
   }
 
-  window.VideoTagger.tagging.library = {key, problem, general, empty, maxBytes, parsePack,
+  window.VideoTagger.tagging.library = {key, problem, sessionNameProblem, general, empty, maxBytes, parsePack,
     add, create, rename, archive, restore, transaction};
 })();
