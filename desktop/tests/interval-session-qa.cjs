@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { openMenu, openSourcePicker } = require('./private-workbench.cjs');
 
 async function checkIntervalSession(page, desktop) {
   const control = id => page.locator('#' + id);
@@ -55,7 +56,7 @@ async function checkIntervalSession(page, desktop) {
   assert.equal(type, 'beforeunload');
   assert.ok(await add.isEnabled());
 
-  if (!await control('export-btn').isVisible()) await control('menu-file').click();
+  await openMenu(page, 'file');
   let csv;
   if (desktop) {
     await control('export-btn').click();
@@ -109,11 +110,7 @@ async function checkIntervalSession(page, desktop) {
 
   await start.click();
   await end.click();
-  const chooseSession = async () => {
-    const choosing = page.waitForEvent('filechooser');
-    await page.evaluate(() => VideoTagger.core.openSource('session'));
-    return choosing;
-  };
+  const chooseSession = () => openSourcePicker(page, 'session');
   const load = async data => {
     const choosing = await chooseSession();
     await choosing.setFiles({
@@ -145,8 +142,7 @@ async function checkIntervalSession(page, desktop) {
   assert.equal(await unloadWarns(), false);
 
   await remarks.fill('Keep this draft');
-  await page.evaluate(() => VideoTagger.core.openSource('youtube'));
-  await control('local-video-input').setInputFiles({
+  await (await openSourcePicker(page, 'local')).setFiles({
     name:'invalid.webm', mimeType:'video/webm', buffer:Buffer.from('Invalid fixture'),
   });
   await control('local-media-error').filter({hasText:/could not be opened/i}).waitFor();
@@ -154,5 +150,28 @@ async function checkIntervalSession(page, desktop) {
   assert.equal(await unloadWarns(), true);
   assert.deepEqual(await rows.allInnerTexts(), before);
   assert.equal(await remarks.inputValue(), 'Keep this draft');
+
+  // A late save of the old session must leave the new session's edits and feedback intact,
+  // even when its JSON names the very same recording.
+  await page.evaluate(() => { window.finishSave = null; window.deferSave = true; });
+  await control('save-btn').click();
+  await page.waitForFunction(() => typeof window.finishSave === 'function');
+  const next = { ...saved, vid: 'REOPENED', tags: [{ ...saved.tags[0], remarks: 'New session row' }] };
+  page.once('dialog', dialog => dialog.accept());
+  await load(next);
+  await rows.getByText('New session row', {exact:true}).waitFor();
+  const loadedFeedback = await control('session-save-status').innerText();
+  assert.equal(loadedFeedback, 'Session loaded!');
+  assert.equal(await control('vid-input').inputValue(), next.vid);
+  assert.equal(await unloadWarns(), false);
+  await control('vid-input').fill('REOPENED-EDIT');
+  await page.evaluate(() => { window.deferSave = false; window.finishSave(); });
+  await page.waitForFunction(() => !document.getElementById('save-btn').disabled);
+  assert.equal(await control('session-save-status').innerText(), loadedFeedback);
+  assert.ok(await unloadWarns());
+  await control('save-btn').click();
+  await page.waitForFunction(() => !document.getElementById('save-btn').disabled);
+  assert.deepEqual(JSON.parse(await page.evaluate(() => window.savedJson)), { ...next, vid: 'REOPENED-EDIT' });
+  assert.equal(await unloadWarns(), false);
 }
 module.exports = { checkIntervalSession };

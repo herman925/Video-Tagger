@@ -65,12 +65,11 @@ async function checkKeyboardHelp(page) {
 }
 
 async function sessionWorkflow(page) {
-  const dialogs = [];
-  page.on('dialog', async dialog => { dialogs.push(dialog.message()); await dialog.accept(); });
+  page.on('dialog', dialog => dialog.accept());
   await selectLocale(page, 'zh-Hant');
-  assert.equal(await page.locator('#local-file-caption').innerText(), '選擇檔案');
+  assert.equal(await page.locator('#local-file-caption').innerText(), '選擇本機檔案');
   await page.locator('#load-youtube-btn').click();
-  assert.equal(dialogs.pop(), '請輸入 YouTube 網址。');
+  assert.equal(await page.locator('#youtube-open-status').innerText(), '請輸入連至單一 YouTube 影片的 HTTPS 網址。');
   await page.locator('#local-video-input').setInputFiles(syntheticAudio());
   await page.locator('body.local-media-active').waitFor();
   assert.equal(await page.locator('[data-message="recording.id"]').innerText(), '錄製識別碼');
@@ -106,7 +105,7 @@ async function sessionWorkflow(page) {
   await page.keyboard.press('ArrowRight');
   await page.waitForFunction(() => document.querySelector('video').currentTime >= 4.9);
   await page.keyboard.press('o');
-  assert.match(await page.locator('#bench-mark-status').innerText(), /添加片段/);
+  assert.equal(await page.locator('#bench-mark-status').innerText(), '草稿片段：00:00:00.000 – 00:00:05.000');
   assert.equal(await page.locator('#tag-list-body tr').count(), 0);
   await page.locator('#add-interval-btn').click();
   const row = page.locator('#tag-list-body tr');
@@ -209,7 +208,7 @@ async function sessionWorkflow(page) {
     // Exercise actual downloads through the supported fallback without invoking an OS picker.
     await page.addInitScript(() => { window.showSaveFilePicker = undefined; });
     await page.goto(url);
-    for (const [locale, open] of [['en', 'Open'], ['zh-Hant', '開啟'], ['zh-Hans', '打开']]) {
+    for (const [locale, open] of [['en', 'Open YouTube'], ['zh-Hant', '開啟 YouTube'], ['zh-Hans', '打开 YouTube']]) {
       await selectLocale(page, locale);
       assert.equal(await page.locator('#load-youtube-btn').innerText(), open);
     }
@@ -237,6 +236,7 @@ async function sessionWorkflow(page) {
     assert.equal(await desktop.locator('#desktop-youtube-open-status').innerText(), '请输入指向单个 YouTube 视频的 HTTPS 网址。');
     assert.equal(await desktop.locator('#csv-status').textContent(), '电子表格文件夹：C:/fixture/Open');
     await desktop.locator('#local-video-input').setInputFiles(syntheticAudio());
+    await desktop.waitForSelector('body.local-media-active');
     await openMenu(desktop, 'file');
     await desktop.locator('#choose-csv-folder').click();
     assert.match(await desktop.locator('#csv-status').innerText(), /无法读取或更新电子表格文件夹设置：fixture detail/);

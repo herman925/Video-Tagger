@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { readFile } = require('node:fs/promises');
 const path = require('node:path');
 const { test } = require('node:test');
-const { withWorkbench } = require('./private-workbench.cjs');
+const { openMenu, openSourcePicker, withWorkbench } = require('./private-workbench.cjs');
 const watch = 'https://www.youtube.com/watch?v=M7lc1UVf-VE&t=5';
 const expectedId = 'M7lc1UVf-VE';
 const fixture = path.join(__dirname, 'fixtures/local-mode.webm');
@@ -16,9 +16,8 @@ function withFields(staged, run) {
 }
 
 async function loadSession(page, vid, source = '課室.v2.webm') {
-  const chooser = page.waitForEvent('filechooser');
-  await page.evaluate(() => VideoTagger.core.openSource('session'));
-  await (await chooser).setFiles({ name: 'legacy.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({
+  const chooser = await openSourcePicker(page, 'session');
+  await chooser.setFiles({ name: 'legacy.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({
     videoSource: source, vid,
     tags: [{ start: 1, end: 2, label: '9999', languages: ['Mandarin'], remarks: '備註' }],
   })) });
@@ -42,7 +41,10 @@ async function mockYouTube(page) {
 }
 
 function getId(page) { return page.locator('#vid-input').inputValue(); }
-function chooseSource(page) { return page.evaluate(() => VideoTagger.core.openSource('youtube')); }
+async function chooseYouTube(page) {
+  await openMenu(page, 'file');
+  await page.locator('[data-open-source="youtube"]').click();
+}
 
 async function local(page, name) {
   await page.locator('#local-video-input').setInputFiles({ name, mimeType: 'video/webm', buffer: await readFile(fixture) });
@@ -64,10 +66,10 @@ test('local readiness suggests a Unicode filename stem, never resets a manual cl
     await page.locator('#vid-input').fill('');
     await page.locator('#video').dispatchEvent('canplay');
     assert.equal(await getId(page), '');
-    await chooseSource(page);
-    await page.locator('#local-video-input').setInputFiles(fixture);
+    await (await openSourcePicker(page, 'local')).setFiles(fixture);
     await page.waitForFunction(() => document.body.classList.contains('local-media-active'));
     await page.waitForFunction(() => window.currentVID === 'local-mode');
+    assert.equal(await getId(page), 'local-mode');
     await page.setViewportSize({ width: 370, height: 650 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   });
@@ -101,7 +103,7 @@ test('web YouTube suggests the video ID only on playback readiness and preserves
     await last('onError', 100);
     await last('onStateChange', 5);
     assert.equal(await getId(page), '');
-    await chooseSource(page);
+    await chooseYouTube(page);
     await open();
     await page.evaluate(() => webPlayers[0].emit('onStateChange', 5));
     assert.equal(await getId(page), '');
@@ -111,7 +113,7 @@ test('web YouTube suggests the video ID only on playback readiness and preserves
     await page.locator('#vid-input').fill('My recording');
     await last('onStateChange', 1);
     assert.equal(await getId(page), 'My recording');
-    await chooseSource(page);
+    await chooseYouTube(page);
     await open();
     await page.locator('#cancel-source').click();
     await last('onStateChange', 5);
@@ -157,7 +159,7 @@ test('staged Windows defers the suggestion through failed and cancelled opens', 
     assert.equal(await getId(page), '');
     await page.evaluate(() => { qa.mode = 'wait'; });
     await submit();
-    await chooseSource(page);
+    await page.locator('#cancel-source').click();
     await page.evaluate(() => qa.complete());
     await page.waitForFunction(() => qa.closed);
     assert.equal(await getId(page), '');

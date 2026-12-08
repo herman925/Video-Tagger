@@ -34,7 +34,7 @@ async function switchLocalMode(page, expected) {
   assert.deepEqual(result.after, result.before, 'The same source must keep its exact time and playback state during the switch');
 }
 
-async function checkLocalModes(page, fixture = path.join(__dirname, 'fixtures/local-mode.webm')) {
+async function checkLocalModes(page, fixture = path.join(__dirname, 'fixtures/local-mode.webm'), chooser) {
   const click = id => page.locator(`#${id}`).click();
   const video = page.locator('#video');
   const seek = async time => {
@@ -44,7 +44,8 @@ async function checkLocalModes(page, fixture = path.join(__dirname, 'fixtures/lo
       return !v.seeking && v.currentTime === time;
     }, time);
   };
-  await page.locator('#local-video-input').setInputFiles(fixture);
+  if (chooser) await chooser.setFiles(fixture);
+  else await page.locator('#local-video-input').setInputFiles(fixture);
   await page.getByRole('button', { name: 'Switch to video mode', exact: true }).waitFor();
   await page.waitForFunction(() => document.querySelector('video').readyState >= 2);
   assert.ok(!await video.isVisible());

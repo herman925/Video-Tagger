@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const { readFile } = require('node:fs/promises');
 const path = require('node:path');
-const { withWorkbench } = require('./private-workbench.cjs');
+const { openSourcePicker, withWorkbench } = require('./private-workbench.cjs');
 
 async function checkTags(page, url, staged) {
   await page.addInitScript(staged => {
@@ -65,8 +65,7 @@ async function checkTags(page, url, staged) {
     assert.ok(await byId('bench-summary').isHidden());
   }
   async function load(session) {
-    await byId('menu-file').click();
-    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), byId('menu-open-session').click()]);
+    const chooser = await openSourcePicker(page, 'session');
     const replace = dialog => dialog.type() === 'confirm' ? dialog.accept() : dialog.dismiss();
     page.on('dialog', replace);
     try {
@@ -81,7 +80,7 @@ async function checkTags(page, url, staged) {
   await openMedia();
   await byId('vid-input').fill('CUSTOM-QA');
   await byId('open-add-tag-modal-btn').click();
-  assert.equal(await picker.getByLabel('Custom tag').count(), 1, 'Add Tags offers a custom name');
+  assert.equal(await picker.getByLabel('Custom tag').count(), 1, 'Browse tags offers a custom name');
   for (const name of [' oep ', '9999', 'VID', '雙;項']) {
     await add(picker, name);
     assert.equal(await picker.getByLabel('Custom tag').getAttribute('aria-invalid'), 'true');
@@ -89,7 +88,7 @@ async function checkTags(page, url, staged) {
   }
   await add(picker, '未存');
   assert.equal(await button(picker, '未存').getAttribute('aria-pressed'), 'true');
-  assert.equal(await byId('open-add-tag-modal-btn').textContent(), '+ Add Tags', 'badge counts only confirmed choices');
+  assert.equal(await byId('open-add-tag-modal-btn').textContent(), 'Browse tags', 'badge counts only confirmed choices');
   await button(picker, 'Cancel').click();
   await byId('open-add-tag-modal-btn').click();
   assert.equal(await button(picker, '未存').count(), 0);
@@ -100,10 +99,10 @@ async function checkTags(page, url, staged) {
   assert.equal(await button(picker, '開場').count(), 0);
   await input.press('Enter');
   await confirmChoices.click();
-  assert.equal(await byId('open-add-tag-modal-btn').textContent(), 'Edit Tags (1)');
+  assert.equal(await byId('open-add-tag-modal-btn').textContent(), 'Browse tags (1 selected)');
   assert.ok(await draftCancel.isEnabled(), 'Done enables Cancel for a label-only draft');
   await draftCancel.click();
-  assert.equal(await byId('open-add-tag-modal-btn').textContent(), '+ Add Tags');
+  assert.equal(await byId('open-add-tag-modal-btn').textContent(), 'Browse tags');
   await byId('open-add-tag-modal-btn').click();
   assert.equal(await button(picker, '開場').count(), 0, 'cancelled label stays out of the catalog');
   await add(picker, '開場');
@@ -138,7 +137,7 @@ async function checkTags(page, url, staged) {
     const imported = { ...session, vid: 'IMPORTED-' + i,
       tags: labels.map((label, index) => ({ ...session.tags[0], start: index, end: index + 0.25, label })) };
     await load(imported);
-    assert.equal(await byId('open-add-tag-modal-btn').textContent(), '+ Add Tags');
+    assert.equal(await byId('open-add-tag-modal-btn').textContent(), 'Browse tags');
     await byId('open-add-tag-modal-btn').click();
     await picker.waitFor({ state: 'visible' });
     assert.deepEqual((await options(picker).allTextContents()).filter(label => relevant.has(label)), expected);

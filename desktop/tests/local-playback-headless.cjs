@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { withWorkbench } = require('./private-workbench.cjs');
+const { openSourcePicker, withWorkbench } = require('./private-workbench.cjs');
 
 const fixture = path.join(__dirname, 'fixtures/known-good.mp4');
 const channel = process.argv[2] || 'chrome';
@@ -69,9 +69,9 @@ withWorkbench(false, async (page, url) => {
   await playbackError.waitFor();
   await checkMode(page, 'Audio-only — picture hidden');
   assert.ok(await interval.isVisible());
-  await page.evaluate(() => VideoTagger.core.openSource('youtube'));
+  const chooseReplacement = await openSourcePicker(page, 'local');
   page.once('dialog', d => d.accept());
-  await picker.setInputFiles(fixture);
+  await chooseReplacement.setFiles(fixture);
   await checkMode(page, 'Audio-only — picture hidden');
   assert.equal(await playbackError.count(), 0);
 

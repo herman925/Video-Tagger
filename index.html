@@ -218,13 +218,13 @@
 
                 <div class="compact-field">
                   <span id="draft-selected-tags" dir="auto" hidden></span>
-                  <button id="open-add-tag-modal-btn" class="btn-primary compact-add-tag">+ Add Tags</button>
+                  <button id="open-add-tag-modal-btn" type="button" class="btn-outline compact-add-tag" aria-haspopup="dialog" aria-controls="add-tag-modal">Browse tags</button>
                   <input id="draft-tag-search" type="search" aria-controls="draft-tag-results" autocomplete="off" dir="auto" aria-label="Find or create a tag" placeholder="Find or create a tag">
                   <div id="draft-tag-results" class="bench-tag-results" hidden></div>
                 </div>
               </div>
 
-              <div class="mark-buttons bench-draft-actions">
+              <div class="bench-draft-actions">
                 <button id="add-interval-btn" type="button" class="btn-primary" disabled>Add Interval</button>
                 <button id="cancel-interval-btn" type="button" class="btn-outline" disabled>Cancel</button>
               </div>
@@ -387,7 +387,7 @@
     <div class="modal-dialog" style="max-width: 720px;">
       <div class="modal-content">
         <div class="modal-header">
-          <h3 id="add-tag-modal-title">Add Tags</h3>
+          <h3 id="add-tag-modal-title">Browse tags</h3>
           <button class="icon-btn" data-add-tag-close type="button" aria-label="Close">
             <span aria-hidden="true">×</span>
           </button>

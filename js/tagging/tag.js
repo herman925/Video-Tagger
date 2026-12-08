@@ -652,7 +652,7 @@ function initTags() {
     tagInProgress.end = end;
     endTagBtn.disabled = true;
     updateDraftActions();
-    updateMarkStatus('Start: {time}. End: {end}. Review, then select Add Interval.', { time, end: formatTime(end, true) });
+    updateMarkStatus('Draft interval: {time} – {end}', { time, end: formatTime(end, true) });
     if (moveFocus) addIntervalBtn.focus({ preventScroll: true });
   });
 
@@ -738,9 +738,9 @@ function initTags() {
       preview.hidden = !pendingTagsFromModal.length;
     }
     if (pendingTagsFromModal.length === 0) {
-      ui.setText(openAddTagModalBtn, '+ Add Tags');
+      ui.setText(openAddTagModalBtn, 'Browse tags');
     } else {
-      ui.setText(openAddTagModalBtn, 'Edit Tags ({count})', { count: pendingTagsFromModal.length });
+      ui.setText(openAddTagModalBtn, 'Browse tags ({count} selected)', { count: pendingTagsFromModal.length });
     }
   }
 

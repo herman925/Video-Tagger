@@ -197,11 +197,14 @@ async function nativeMenus(page, url) {
 async function webPlayerRates(page, url) {
   await page.addInitScript(() => {
     window.YT = { Player: class {
-      constructor(_mount, { events }) {
+      constructor(mount, { events }) {
+        this.frame = document.createElement('iframe');
+        mount.replaceWith(this.frame);
         this.rate = 1;
         this.events = events;
         setTimeout(() => events.onReady({ target: this }));
       }
+      destroy() { this.frame.remove(); }
       getCurrentTime() { return 0; }
       getDuration() { return 30; }
       getPlayerState() { return 5; }

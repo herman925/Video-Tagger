@@ -6,22 +6,13 @@ const path = require('node:path');
 const net = require('node:net');
 const { spawn, spawnSync } = require('node:child_process');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const { openMenu, openSourcePicker } = require('./private-workbench.cjs');
 const { switchLocalMode } = require('./local-mode-qa.cjs');
 const [exe, mp4, webm, corrupt, out] = process.argv.slice(2).map(p => path.resolve(p));
 const nap = ms => new Promise(r => setTimeout(r, ms));
 const exists = p => fs.stat(p).then(() => true, () => false);
 const evidence = {};
 const date = () => new Date().toLocaleDateString('sv-SE').replaceAll('-', '');
-async function openFileMenu(page) {
-  const menu = page.locator('#menu-file');
-  if (await menu.getAttribute('aria-expanded') !== 'true') await menu.click();
-}
-async function chooseFile(page, command, file) {
-  await openFileMenu(page);
-  const choosing = page.waitForEvent('filechooser');
-  await page.locator(command).click();
-  await (await choosing).setFiles(file);
-}
 async function loopbackPort() {
   const s = net.createServer();
   await new Promise(r => s.listen(0, '127.0.0.1', r));
@@ -107,7 +98,7 @@ async function metrics(pid) {
     await l('#local-video-input').setInputFiles(mp4);
     await wait(() => document.querySelector('video').readyState >= 2 && document.body.classList.contains('player-active'));
     await wait(() => !document.querySelector('#choose-csv-folder').disabled);
-    await openFileMenu(p);
+    await openMenu(p, 'file');
     assert.equal(await l('#csv-status').innerText(), `Spreadsheet folder: ${defaultFolder}`);
     await p.keyboard.press('Escape');
     assert.ok(!await exists(defaultFolder));
@@ -181,7 +172,7 @@ async function metrics(pid) {
     const before = await l('#video').evaluate(v => ({ clock: v.currentTime, frames: Object.fromEntries(["droppedVideoFrames", "totalVideoFrames"].map(key => [key, v.getVideoPlaybackQuality()[key]])) }));
     await l('#play-pause-btn').click();
     await nap(900);
-    await openFileMenu(p);
+    await openMenu(p, 'file');
     const exportStart = Date.now();
     await l('#export-btn').click();
     await wait(() => document.querySelector('#csv-status').textContent.startsWith('Saved CSV to '));
@@ -193,7 +184,7 @@ async function metrics(pid) {
     await p.keyboard.press('Escape');
     await l('#play-pause-btn').click();
     const original = path.join(defaultFolder, `${basename}.csv`);
-    await openFileMenu(p);
+    await openMenu(p, 'file');
     assert.equal(await l('#csv-status').innerText(), `Saved CSV to ${original}`);
     const csv = await fs.readFile(original);
     assert.equal(csv.subarray(0, 3).toString('hex'), 'efbbbf');
@@ -253,7 +244,7 @@ async function metrics(pid) {
     assert.deepEqual(Object.keys(session), ['videoSource', 'vid', 'tags']);
     assert.equal(session.vid, VID);
     assert.equal(session.tags.length, 1);
-    await chooseFile(p, '[data-open-source="local"]', webm);
+    await (await openSourcePicker(p, 'local')).setFiles(webm);
     await wait(() => document.querySelector('video').readyState >= 2 && window.currentVideoSource.endsWith('.webm'));
     assert.equal(await l('#tag-list-body tr').count(), 0);
     await l('#play-pause-btn').click();
@@ -261,7 +252,7 @@ async function metrics(pid) {
     await l('#play-pause-btn').click();
     evidence.webm = await l('#video').evaluate(v => ({ duration: v.duration, decoded: [v.videoWidth, v.videoHeight] }));
     const webmSource = await l('#video').evaluate(video => video.currentSrc);
-    await chooseFile(p, '#menu-open-session', json);
+    await (await openSourcePicker(p, 'session')).setFiles(json);
     await l('#source-match').filter({ hasText: path.basename(mp4) }).waitFor();
     assert.equal(await l('#tag-list-body tr').count(), 0);
     assert.equal(await l('#video').evaluate(video => video.currentSrc), webmSource);
@@ -285,7 +276,7 @@ async function metrics(pid) {
 
     const custom = path.join(out, 'custom CSV 資料');
     await fs.mkdir(custom);
-    await openFileMenu(p);
+    await openMenu(p, 'file');
     const picker = (folder) => chooseNativePath(l('#choose-csv-folder'), folder);
     await picker(null);
     assert.equal(await l('#csv-status').innerText(), `Spreadsheet folder: ${defaultFolder}`);
@@ -308,10 +299,10 @@ async function metrics(pid) {
     await p2.waitForFunction(folder => document.querySelector('#csv-status').textContent === `Spreadsheet folder: ${folder}`, custom);
     evidence.customPersistence = true;
     p2.on('dialog', d => { void d.accept().catch(() => {}); });
-    await chooseFile(p2, '#menu-open-session', json);
+    await (await openSourcePicker(p2, 'session')).setFiles(json);
     await p2.waitForFunction(() => window._timelineTags.length === 1);
     const customFile = path.join(custom, `${basename}.csv`);
-    await openFileMenu(p2);
+    await openMenu(p2, 'file');
     await p2.locator("#export-btn").click();
     await p2.waitForFunction(dest => document.querySelector("#csv-status").textContent === `Saved CSV to ${dest}`, customFile);
     assert.deepEqual(await fs.readFile(customFile), csv);

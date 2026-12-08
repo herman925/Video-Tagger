@@ -3,6 +3,63 @@
 const assert = require('node:assert/strict');
 const { withWorkbench } = require('./private-workbench.cjs');
 
+async function checkProvider(page, width, height) {
+  const iframe = page.locator('#youtube-container iframe');
+  for (const layout of ['focus', 'workbench']) {
+    await page.evaluate(view => {
+      VideoTagger.core.setLayout(view);
+      window.scrollTo({top: 0, behavior: 'instant'});
+    }, layout);
+    const stage = await page.locator('#video-player').boundingBox();
+    const frame = await iframe.boundingBox();
+    const label = `${layout} ${width}×${height}`;
+    assert.ok(['x', 'y', 'width', 'height'].every(key => Math.abs(frame[key] - stage[key]) <= 1),
+      `${label}: provider ${JSON.stringify(frame)} must fill stage ${JSON.stringify(stage)}`);
+    assert.ok(frame.width >= 200 && frame.height >= 200 && frame.x >= 0 && frame.y >= 0 &&
+      frame.x + frame.width <= width && frame.y + frame.height <= height, label + ' complete provider viewport');
+    assert.ok(await iframe.evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return [r.left + 2, r.right - 2, r.left + r.width / 2].every(x =>
+        [r.top + 2, r.bottom - 2].every(y => document.elementFromPoint(x, y) === el));
+    }), label + ' provider edges receive pointer input');
+    const play = await page.locator('#play-pause-btn').boundingBox();
+    assert.ok(play && play.y >= frame.y + frame.height - 1, label + ' separate app transport');
+    if (width === 440) {
+      for (const selector of ['#start-tag-btn', '#end-tag-btn', '#tag-remarks-input']) {
+        const box = await page.locator(selector).boundingBox();
+        assert.ok(box && box.y >= 0 && box.y + box.height <= height, label + ' ' + selector);
+      }
+    }
+
+    // Sample a row from the composited page, including anything painted over the iframe.
+    const strip = await page.screenshot({clip: {
+      x: Math.ceil(frame.x), y: Math.round(frame.y + frame.height * 0.35),
+      width: Math.floor(frame.width) - 1, height: 1,
+    }});
+    const bands = await page.evaluate(async png => {
+      const image = new Image();
+      image.src = 'data:image/png;base64,' + png;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = 80;
+      canvas.height = 1;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(image, 0, 0, 80, 1);
+      const pixels = ctx.getImageData(0, 0, 80, 1).data;
+      const colors = [];
+      for (let i = 0; i < pixels.length; i += 4) {
+        const [r, g, b] = pixels.subarray(i, i + 3);
+        const threshold = Math.max(60, Math.max(r, g, b) * 0.65);
+        const color = (r > threshold ? 'R' : '') + (g > threshold ? 'G' : '') + (b > threshold ? 'B' : '');
+        if (colors.at(-1) !== color) colors.push(color);
+      }
+      return colors.join(' ');
+    }, strip.toString('base64'));
+    assert.match(bands, /\bRG\b.*\bGB\b.*\bG\b.*\bRB\b.*\bR\b.*\bB\b/, label + ' visible color bars: ' + bands);
+    console.log(label, 'provider', frame.width, '×', frame.height, 'at', frame.x, frame.y, 'pixels', bands);
+  }
+}
+
 async function checkLayout(page, picture, width, height) {
   await page.setViewportSize({width, height});
   await page.evaluate(() => window.scrollTo(0, 0));
@@ -32,9 +89,16 @@ async function exercise(page, url, live) {
   }
   await page.goto(url);
   if (live) {
-    await page.locator('#youtube-url').fill('https://www.youtube.com/watch?v=M7lc1UVf-VE');
+    await page.locator('#youtube-url').fill('https://www.youtube.com/watch?v=UyxMMAlB-e0');
     await page.locator('#load-youtube-btn').click();
-    await page.waitForFunction(() => window.ytPlayer?.getDuration?.() > 0);
+    const iframe = page.locator('#youtube-container iframe');
+    await iframe.contentFrame().getByRole('button', {name: /^play(?: video)?(?: \(k\))?$/i}).first().click();
+    assert.match(await iframe.getAttribute('src'), /^https:\/\/www\.youtube(?:-nocookie)?\.com\/embed\/UyxMMAlB-e0\b/);
+    await page.waitForFunction(() => window.ytPlayer?.getCurrentTime() > 0);
+    await page.evaluate(() => window.ytPlayer.seekTo(25, true)); // The opening frames are black.
+    await page.waitForFunction(() => window.ytPlayer.getCurrentTime() > 25.5);
+    await page.locator('#play-pause-btn').click();
+    await page.waitForFunction(() => window.ytPlayer.getPlayerState() === 2);
   } else {
     await page.locator('#local-video-input').setInputFiles(process.argv[2]);
     await page.waitForFunction(() => document.querySelector('video').videoWidth > 0);
@@ -52,11 +116,14 @@ async function exercise(page, url, live) {
     const start = await now();
     await page.locator('#play-pause-btn').click();
     await page.waitForFunction(t => (window.ytPlayer?.getCurrentTime() ?? document.querySelector('video').currentTime) > t + 0.6, start);
+    if (live) await checkProvider(page, w, h);
     await page.locator('#play-pause-btn').click();
     await page.locator('#end-tag-btn').click();
     assert.equal(await page.evaluate(() => window.scrollY), 0, 'capture kept the picture in view');
     assert.equal(await page.locator('#tag-list-body tr').count(), 0);
-    await page.getByRole('button', { name: 'Add Interval', exact: true }).click();
+    const add = page.getByRole('button', { name: 'Add Interval', exact: true });
+    await add.scrollIntoViewIfNeeded();
+    await add.click();
     const edit = page.getByRole('button', {name: 'Edit remarks for interval 1: Layout note'});
     await edit.click();
     await page.locator('#remarks-modal-text').fill('Updated note');

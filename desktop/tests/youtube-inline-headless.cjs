@@ -1,6 +1,6 @@
 // Private headless Chromium with a simulated native YouTube bridge.
 const assert = require('node:assert/strict');
-const { withWorkbench } = require('./private-workbench.cjs');
+const { openMenu, openSourcePicker, withWorkbench } = require('./private-workbench.cjs');
 
 const { checkIntervalSession } = require('./interval-session-qa.cjs');
 const { checkLocalModes } = require('./local-mode-qa.cjs');
@@ -81,16 +81,24 @@ async function checkDesktop(page, origin) {
   await layout(1240,880);
   await layout(760,880);
   await layout(440,700);
-  await page.locator('#start-tag-btn').click();
-  await page.locator('#end-tag-btn').click();
+  await page.locator('#start-tag-btn').press('Enter');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'end-tag-btn');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'add-interval-btn');
+  await page.locator('#tag-remarks-input').focus();
+  await page.keyboard.type('Draft observation');
   await page.locator('.session-language-pill').first().click();
   await page.locator('#draft-tag-search').fill('CCE');
   await page.locator('#draft-tag-results').getByRole('button', {name:'CCE',exact:true}).click();
   for (const mode of ['focus','workbench']) {
     await page.evaluate(mode => { VideoTagger.core.setLayout(mode); window.scrollTo(0,0); }, mode);
-    for (const id of ['desktop-youtube-frame','tag-remarks-input','open-add-tag-modal-btn','add-interval-btn']) {
-      const box = await page.locator('#'+id).boundingBox();
-      assert.ok(box && box.y >= 0 && box.y+box.height <= 700, mode+' '+id+' '+JSON.stringify(box));
+    for (const locale of ['zh-Hant', 'zh-Hans', 'en']) {
+      await page.evaluate(locale => VideoTagger.core.i18n.setLocale(locale), locale);
+      for (const id of ['desktop-youtube-frame', 'tag-remarks-input', 'open-add-tag-modal-btn', 'add-interval-btn', 'cancel-interval-btn']) {
+        const box = await page.locator('#'+id).boundingBox();
+        assert.ok(box && box.y >= 0 && box.y+box.height <= 700, [locale, mode, id, JSON.stringify(box)].join(' '));
+      }
+      assert.equal(await page.locator('#tag-remarks-input').inputValue(), 'Draft observation');
     }
   }
   await page.locator('#cancel-interval-btn').click();
@@ -125,7 +133,10 @@ async function checkDesktop(page, origin) {
     const modal=document.querySelector('#add-tag-modal'); modal.hidden=true; modal.style.display='none';
   });
   await wait(() => !!geometry.at(-1));
+  // A tall desktop can show the entire empty review without clipping the player.
+  await page.setViewportSize({width:1240,height:650});
   await page.evaluate(()=>window.scrollTo(0,document.body.scrollHeight));
+  assert.ok(await page.locator('#desktop-youtube-frame').evaluate(el => el.getBoundingClientRect().top < 0));
   await wait(() => geometry.at(-1)===null);
   await page.evaluate(()=>window.scrollTo(0,0));
   await wait(() => !!geometry.at(-1));
@@ -180,11 +191,12 @@ async function checkDesktop(page, origin) {
   assert.ok(await edit.evaluate(el => el === document.activeElement));
   await page.getByRole('button', {name:'Save session'}).click();
   await page.locator('#session-save-status').filter({hasText:'Fixture session.json'}).waitFor();
+  await openMenu(page, 'file');
   await page.getByRole('button', {name:'Export CSV'}).click();
   await page.locator('#csv-status').filter({hasText:'Fixture tags.csv'}).waitFor();
-  await page.evaluate(() => VideoTagger.core.openSource('youtube'));
+  const choosingLocal = await openSourcePicker(page, 'local');
   assert.ok(!await page.locator('#desktop-youtube-frame').isVisible());
-  await checkLocalModes(page, fixture);
+  await checkLocalModes(page, fixture, choosingLocal);
   await wait(()=>calls.includes('youtube_close'));
   await checkIntervalSession(page, true);
   await page.goto(origin);

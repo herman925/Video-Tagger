@@ -43,4 +43,13 @@ async function openMenu(page, name) {
   if (await trigger.getAttribute('aria-expanded') === 'false') await trigger.click();
 }
 
-module.exports = { withWorkbench, openMenu };
+async function openSourcePicker(page, kind) {
+  await openMenu(page, 'file');
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.locator(`[data-open-source="${kind}"]`).click(),
+  ]);
+  return chooser;
+}
+
+module.exports = { withWorkbench, openMenu, openSourcePicker };
