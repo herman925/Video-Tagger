@@ -1,4 +1,4 @@
-Video Tagger 0.1.5 — Windows x64 prerelease
+Video Tagger 0.1.6 — Windows x64 prerelease
 ==========================================
 
 Extract the entire ZIP to a folder on your computer before running it.

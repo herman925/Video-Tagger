@@ -1,7 +1,7 @@
 {
   "name": "video-tagger-windows-build",
   "private": true,
-  "version": "0.1.5",
+  "version": "0.1.6",
   "scripts": {
     "stage": "node stage.mjs",
     "test": "node --test tests/*.test.mjs",
