@@ -138,13 +138,13 @@ async function checkDesktop(page, origin) {
   await layout(1280,900);
   const belongs = await page.locator("#desktop-youtube-frame").evaluate(el => el.parentElement.id);
   assert.equal(belongs,"video-player");
-  await page.evaluate(()=>{
-    const modal=document.querySelector('#add-tag-modal'); modal.hidden=false; modal.style.display='flex';
-  });
-  await wait(() => geometry.at(-1)===null);
-  await page.evaluate(()=>{
-    const modal=document.querySelector('#add-tag-modal'); modal.hidden=true; modal.style.display='none';
-  });
+  await page.locator('#open-add-tag-modal-btn').click();
+  await wait(() => geometry.at(-1) === null);
+  await page.locator('#open-library').click();
+  await page.locator('#manage-tags-modal').waitFor();
+  assert.equal(await page.evaluate(() => geometry.at(-1)), null);
+  await page.locator('#manage-tags-modal').getByRole('button', {name:'Done'}).click();
+  await page.locator('#add-tag-modal-save-btn').click();
   await wait(() => !!geometry.at(-1));
   // A tall desktop can show the entire empty review without clipping the player.
   await page.setViewportSize({width:1240,height:650});

@@ -80,13 +80,13 @@ async function sessionWorkflow(page) {
   assert.equal(await page.locator('#csv-status').innerText(), '沒有可匯出的標籤。');
   await page.locator('#vid-input').fill('測試-Open');
   await page.locator('#open-add-tag-modal-btn').click();
-  const custom = page.locator('#add-custom-tag');
+  const custom = page.locator('#picker-tag-search');
   await custom.fill('Open');
-  await custom.press('Enter');
-  assert.equal(await page.locator('#add-custom-tag-status').innerText(), '已新增並選取：Open');
-  await custom.fill('Open');
-  await custom.press('Enter');
-  assert.match(await page.locator('#add-custom-tag-status').innerText(), /相同名稱的標籤/);
+  await page.getByRole('button', {name:'建立「Open」'}).click();
+  await page.locator('#picker-tag-status').filter({hasText:'已新增並選取：Open'}).waitFor();
+  await custom.fill('ＯＰＥＮ');
+  assert.equal(await page.locator('#add-tag-modal').getByRole('button', {name:'Open', exact:true}).getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.getByRole('button', {name:'建立「ＯＰＥＮ」'}).count(), 0);
   await page.locator('#add-tag-modal-save-btn').click();
   await page.locator('#tag-remarks-input').fill('Keyboard Help');
   const language = page.locator('[data-lang="Mandarin"]');
@@ -175,16 +175,16 @@ async function sessionWorkflow(page) {
   assert.deepEqual(JSON.parse(await downloadBytes(page, '#save-btn')), saved);
   assert.match((await downloadBytes(page, '#export-btn')).toString(), /Mandarin,Save,Remarks/);
   for (const [locale, customAction, added, commit] of [
-    ['en', 'Add and select', 'Added and selected: ', 'Add Interval'],
-    ['zh-Hant', '新增並選取', '已新增並選取：', '加入片段'],
-    ['zh-Hans', '添加并选择', '已添加并选择：', '添加片段'],
+    ['en', 'Create “{label}”', 'Added and selected: ', 'Add Interval'],
+    ['zh-Hant', '建立「{label}」', '已新增並選取：', '加入片段'],
+    ['zh-Hans', '创建“{label}”', '已添加并选择：', '添加片段'],
   ]) {
     await selectLocale(page, locale);
     const label = 'Fixture-' + locale;
     await page.locator('#open-add-tag-modal-btn').click();
     await custom.fill(label);
-    await page.locator('#add-custom-tag-form').getByRole('button', { name: customAction }).click();
-    assert.equal(await page.locator('#add-custom-tag-status').innerText(), added + label);
+    await page.locator('#add-tag-modal').getByRole('button', { name: customAction.replace('{label}', label) }).click();
+    await page.locator('#picker-tag-status').filter({hasText:added + label}).waitFor();
     await page.locator('#add-tag-modal-save-btn').click();
     await page.locator('#tag-remarks-input').fill('Save');
     await page.locator('#bench-capture-title').click();

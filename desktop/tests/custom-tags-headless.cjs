@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const { readFile } = require('node:fs/promises');
 const path = require('node:path');
-const { openSourcePicker, withWorkbench } = require('./private-workbench.cjs');
+const { openMenu, openSourcePicker, withWorkbench } = require('./private-workbench.cjs');
 
 async function checkTags(page, url, staged) {
   await page.addInitScript(staged => {
@@ -52,6 +52,12 @@ async function checkTags(page, url, staged) {
     const [download] = await Promise.all([page.waitForEvent('download'), byId('save-btn').click()]);
     return JSON.parse(await readFile(await download.path(), 'utf8'));
   }
+  async function exportBytes(id) {
+    await openMenu(page, 'file');
+    const downloading = page.waitForEvent('download');
+    await byId(id).click();
+    return readFile(await (await downloading).path());
+  }
   async function checkSummary(expectedRows) {
     await byId('review-summary-tab').click();
     assert.ok(await byId('bench-summary').isVisible());
@@ -80,32 +86,26 @@ async function checkTags(page, url, staged) {
   await openMedia();
   await byId('vid-input').fill('CUSTOM-QA');
   await byId('open-add-tag-modal-btn').click();
-  assert.equal(await picker.getByLabel('Custom tag').count(), 1, 'Browse tags offers a custom name');
-  for (const name of [' oep ', '9999', 'VID', '雙;項']) {
-    await add(picker, name);
-    assert.equal(await picker.getByLabel('Custom tag').getAttribute('aria-invalid'), 'true');
-    assert.ok(await picker.getByRole('status').textContent());
+  const input = picker.getByRole('searchbox');
+  for (const name of ['9999', 'VID', '雙;項']) {
+    await input.fill(name);
+    assert.equal(await button(picker, 'Create “' + name + '”').count(), 0);
+    assert.match(await byId('add-initial-tags-list').textContent(), /reserved|CSV/);
   }
-  await add(picker, '未存');
-  assert.equal(await button(picker, '未存').getAttribute('aria-pressed'), 'true');
-  assert.equal(await byId('open-add-tag-modal-btn').textContent(), 'Browse tags', 'badge counts only confirmed choices');
-  await button(picker, 'Cancel').click();
-  await byId('open-add-tag-modal-btn').click();
-  assert.equal(await button(picker, '未存').count(), 0);
-  const input = picker.getByLabel('Custom tag');
   await input.fill('開場');
   for (const key of ['Enter', 'Escape']) await input.dispatchEvent('keydown', { key, isComposing: true });
   assert.ok(await picker.isVisible());
   assert.equal(await button(picker, '開場').count(), 0);
   await input.press('Enter');
-  await confirmChoices.click();
+  await button(picker, '開場').waitFor();
+  assert.equal(await button(picker, '開場').getAttribute('aria-pressed'), 'true');
   assert.equal(await byId('open-add-tag-modal-btn').textContent(), 'Browse tags (1 selected)');
-  assert.ok(await draftCancel.isEnabled(), 'Done enables Cancel for a label-only draft');
+  await confirmChoices.click();
+  assert.ok(await draftCancel.isEnabled(), 'A label-only draft can be canceled');
   await draftCancel.click();
   assert.equal(await byId('open-add-tag-modal-btn').textContent(), 'Browse tags');
   await byId('open-add-tag-modal-btn').click();
-  assert.equal(await button(picker, '開場').count(), 0, 'cancelled label stays out of the catalog');
-  await add(picker, '開場');
+  await button(picker, '開場').click();
   await confirmChoices.click();
   await checkSummary([]);
   await mark(0.25, 0.5);
@@ -129,9 +129,11 @@ async function checkTags(page, url, staged) {
   // suggested label must be predictable, while saved labels retain exact bytes.
   const legacy = [['a2', '轉場', 'A10', '轉場'], '開場;安靜', ['A2', 'oep', 'OEP']];
   const expected = ['安靜', '開場', '轉場', 'A2', 'A10', 'OEP'];
-  const relevant = new Set([...expected, 'a2', 'oep', '另一錄影', '續編']);
+  const relevant = new Set([...expected, 'a2', 'oep', '續編']);
   await byId('open-add-tag-modal-btn').click();
-  await add(picker, '另一錄影');
+  await input.fill('另一錄影');
+  await input.press('Enter');
+  await button(picker, '另一錄影').waitFor();
   await confirmChoices.click();
   for (const [i, labels] of [legacy, [...legacy].reverse()].entries()) {
     const imported = { ...session, vid: 'IMPORTED-' + i,
@@ -141,7 +143,8 @@ async function checkTags(page, url, staged) {
     await byId('open-add-tag-modal-btn').click();
     await picker.waitFor({ state: 'visible' });
     assert.deepEqual((await options(picker).allTextContents()).filter(label => relevant.has(label)), expected);
-    await button(picker, 'Cancel').click();
+    assert.equal(await button(picker, '另一錄影').count(), 1, 'Reusable labels survive session changes');
+    await confirmChoices.click();
     for (let row = 1; row <= labels.length; ++row) {
       await page.getByRole('button', { name: new RegExp('^Edit tags for interval ' + row + ':') }).click();
       await byId('tag-label-save-btn').click();
@@ -152,6 +155,37 @@ async function checkTags(page, url, staged) {
   await add(editPicker, '回顧');
   await byId('tag-label-save-btn').click();
   assert.equal((await save()).tags[1].label, '開場;安靜;回顧');
+  const beforeLibraryEdits = await save();
+  const previousCsv = !staged && await exportBytes('export-btn');
+  const previousExcel = !staged && await exportBytes('export-xlsx-btn');
+  await byId('open-add-tag-modal-btn').click();
+  await input.fill('轉場');
+  const promote = button(picker, 'Save “轉場” to library');
+  await promote.click();
+  await promote.waitFor({state:'detached'});
+  const manage = byId('manage-tags-modal');
+  await button(picker, 'Manage tags').click();
+  assert.equal(await manage.getByText('A10', {exact:true}).count(), 0, 'Loading JSON does not populate the library');
+  await button(manage, 'More actions for 轉場').click();
+  await button(manage, 'Rename').click();
+  await manage.getByRole('textbox').fill('Renamed transition');
+  await button(manage, 'Save').click();
+  await button(manage, 'More actions for Renamed transition').click();
+  await button(manage, 'Archive').click();
+  await manage.getByText('Renamed transition', {exact:true}).waitFor({state:'detached'});
+  await button(manage, 'Done').click();
+  assert.ok(await button(picker,'轉場').isVisible(), 'Historical labels still appear in this session');
+  await confirmChoices.click();
+  assert.deepEqual(await save(), beforeLibraryEdits, 'Library edits preserve the exact JSON session');
+  if (!staged) {
+    assert.deepEqual(await exportBytes('export-btn'), previousCsv);
+    assert.deepEqual(await exportBytes('export-xlsx-btn'), previousExcel);
+  }
+  await load({...session, vid:'NEXT', tags:[]});
+  await byId('open-add-tag-modal-btn').click();
+  assert.equal(await button(picker, 'A10').count(), 0);
+  assert.equal(await button(picker, '轉場').count(), 0);
+  assert.equal(await button(picker, 'Renamed transition').count(), 0);
   console.log((staged ? 'Staged Windows UI (simulated save)' : 'Web download') + ': Chinese round trip, synthetic IME keys, draft badge, stable imported labels and legacy storage passed');
 }
 

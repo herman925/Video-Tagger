@@ -58,6 +58,18 @@ Canceling, declining or failing to open the replacement keeps your recording,
 ID, rows and draft. Save explicitly before closing. Crash recovery and
 automatic session saves are outside this protection.
 
+Browse tags searches reusable tags and labels from this session. Create saves
+a new label to the local library and immediately selects it in the draft.
+Manage tags lets you add a tag, rename or archive it using its More button,
+and restore it under More > Archived tags. Existing intervals retain their
+original labels. Use More > Load starter tags for General or Legacy codes.
+The library starts empty and persists in the local WebView2 profile.
+
+More > Import tag pack accepts a UTF-8 JSON file with this structure:
+  {"version":1,"tags":["Observation","Response"]}
+Use 1 to 256 labels, up to 120 characters each and 64 KiB per file. Invalid
+packs add nothing. Repeated imports keep existing spellings and archived tags.
+
 File > Export Excel (.xlsx) and Export CSV require a Recording ID and at least
 one added interval. Both save to %USERPROFILE%\Video Tagger\Exports by default.
 Choose folder changes the location for both formats. Use default folder resets

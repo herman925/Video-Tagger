@@ -24,6 +24,22 @@ Local media starts in audio-only mode. For a file with a video track, use **Swit
 
 Open **Help → Keyboard Shortcuts** or press `?` in the workbench. `Space` plays or pauses local media or web YouTube when the workbench has focus. On a focused button, `Space` or `Enter` activates that button. Menus, text entry (including Chinese input) and the YouTube frame handle their own keys. To mark from YouTube, move focus back to Video Tagger or click its marking buttons.
 
+## Reusable tags
+
+Open **Browse tags** while marking. Search for a name, select a match, or choose **Create** to save a new reusable label and select it immediately. Choose a selected label again to remove it from the draft. A label found only in an open JSON session appears in that session’s picker. Choose **Save … to library** to use it in future recordings.
+
+**Manage tags** opens the local library. Choose **Add tag**, or use a row’s **More** button to rename or archive a tag. **More → Archived tags** lets you restore it. Existing intervals keep their original labels in JSON, CSV and Excel. The library is stored in the current browser or Windows app profile and persists when you close and reopen the app. Clearing that profile’s site data removes its library.
+
+A fresh library is empty. **Load starter tags** offers two optional packs, each added once. **General** contains Question, Response, Transition, Follow-up, Clarification and Encouragement. **Legacy codes** contains the bundled research codes. You can edit the resulting tags individually.
+
+To share team terminology, choose **More → Import tag pack** in Manage tags and select a UTF-8 JSON file shaped like this:
+
+```json
+{"version": 1, "tags": ["Joint attention", "輪流發言"]}
+```
+
+A pack can contain 1–256 labels, each up to 120 Unicode characters, in a file up to 64 KiB. Blank names, reserved spreadsheet headers, control characters, commas, semicolons, double quotes and names starting with `=`, `+`, `@` or `-` are rejected. A rejected pack adds nothing. Importing equivalent names (after trimming, Unicode normalization and conversion to lowercase) keeps the existing spelling. Archived names stay archived. See the [sample team pack](desktop/tests/fixtures/team-tags.json).
+
 ## Save, resume or change recordings
 
 Choose **Save session** beside the Recording ID, or **File → Save session (.json)**, to keep an editable copy of the recording details and added intervals. Add any draft you want to keep first. Check the filename or Windows path after saving. If the browser reports a download request, verify the file in **Downloads**. Save again if you edited the session during the write.

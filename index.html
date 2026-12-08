@@ -20,6 +20,7 @@
   <link rel="stylesheet" href="css/typography.css">
   <link rel="stylesheet" href="css/menu.css">
   <link rel="stylesheet" href="css/opener.css">
+  <link rel="stylesheet" href="css/tag-library.css">
   <script src="https://cdn.plyr.io/3.7.8/plyr.polyfilled.js"></script>
 </head>
 <body class="split-bench">
@@ -346,6 +347,8 @@
   <script src="js/player/youtubeController.js"></script>
   <script src="js/player/controller.js"></script>
   <script src="js/core/utils.js"></script>
+  <script src="js/tagging/library.js"></script>
+  <script src="js/tagging/library-dialog.js"></script>
   <script src="js/tagging/tag.js"></script>
   <script src="js/tagging/tagsummary.js"></script>
   <script src="js/tagging/xlsx.js"></script>
@@ -411,48 +414,66 @@
     </div>
   </div>
 
-  <!-- Add Tag Modal (for initial tag creation) -->
-  <div id="add-tag-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="add-tag-modal-title" hidden>
+  <div id="add-tag-modal" class="modal tag-library-dialog" role="dialog" aria-modal="true" aria-labelledby="add-tag-modal-title" hidden>
     <div class="modal-backdrop" data-add-tag-close></div>
-    <div class="modal-dialog" style="max-width: 720px;">
-      <div class="modal-content">
-        <div class="modal-header">
-          <h3 id="add-tag-modal-title">Browse tags</h3>
-          <button class="icon-btn" data-add-tag-close type="button" aria-label="Close">
-            <span aria-hidden="true">×</span>
-          </button>
-        </div>
-        <div class="modal-body">
-          <p style="margin-bottom: 24px; color: var(--text-secondary);">Manage tag labels. Language and remarks are set in the main panel.</p>
-          
-          <form id="add-custom-tag-form" class="modal-section-spacing">
-            <label class="modal-section-label" for="add-custom-tag">Custom tag</label>
-            <div class="custom-tag-controls">
-              <input id="add-custom-tag" class="form-input" type="text" autocomplete="off" dir="auto" aria-describedby="add-custom-tag-status">
-              <button class="btn-outline" type="submit">Add and select</button>
-            </div>
-            <p id="add-custom-tag-status" class="custom-tag-status" role="status"></p>
-          </form>
-
-          <!-- Add Tag Section -->
-          <div class="modal-section-spacing">
-            <label style="display: block; font-size: 14px; font-weight: 500; margin-bottom: 8px; color: var(--text-primary);">Select Tags</label>
-            <div id="add-initial-tags-list" class="preset-tags-grid" style="max-height: 260px; overflow-y: auto;">
-              <!-- Tags will be dynamically populated here -->
-            </div>
-          </div>
-
-          <!-- Tags List -->
-          <div style="margin-top: 24px; color: var(--text-secondary); font-size: 14px;">
-            Selected tags will be included when you choose Add Interval.
-          </div>
-        </div>
-        <div class="modal-footer">
-          <button class="btn-outline" data-add-tag-close type="button">Cancel</button>
-          <button id="add-tag-modal-save-btn" class="btn-primary" type="button">Done</button>
-        </div>
+    <div class="modal-dialog"><div class="modal-content">
+      <div class="modal-header">
+        <h3 id="add-tag-modal-title">Browse tags</h3>
+        <button type="button" class="icon-btn" data-add-tag-close aria-label="Close">×</button>
       </div>
-    </div>
+      <div class="modal-body">
+        <input id="picker-tag-search" class="form-input" type="search" autocomplete="off" dir="auto" aria-label="Find or create a tag" placeholder="Find or create a tag" aria-controls="add-initial-tags-list">
+        <div id="add-initial-tags-list" class="library-matches"></div>
+        <button type="button" id="picker-empty-starter" class="library-link" hidden>Load starter tags</button>
+        <p id="picker-tag-status" role="status" class="library-status"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="open-library" class="library-link">Manage tags</button>
+        <button type="button" id="add-tag-modal-save-btn" class="btn-primary" data-add-tag-close>Done</button>
+      </div>
+    </div></div>
+  </div>
+
+  <div id="manage-tags-modal" class="modal tag-library-dialog" role="dialog" aria-modal="true" aria-labelledby="library-title" hidden>
+    <div class="modal-backdrop" data-library-close></div>
+    <div class="modal-dialog"><div class="modal-content">
+      <div class="modal-header"><h3 id="library-title">Manage tags</h3>
+        <button type="button" class="icon-btn" data-library-close aria-label="Close">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="library-tools">
+          <button type="button" id="library-add" class="btn-outline">Add tag</button>
+          <div class="library-disclosure">
+            <button type="button" id="library-more" class="btn-outline" aria-expanded="false" aria-controls="library-menu">More</button>
+            <div id="library-menu" class="library-actions" hidden>
+              <button type="button" data-starters>Load starter tags</button>
+              <button type="button" id="library-import">Import tag pack</button>
+              <button type="button" id="library-archived">Archived tags</button>
+            </div>
+          </div>
+          <button type="button" id="library-back" class="btn-outline" hidden>Back</button>
+        </div>
+        <input id="library-file" type="file" accept=".json,application/json" hidden>
+        <form id="library-form" hidden>
+          <label for="library-input">Tag name</label>
+          <div class="custom-tag-controls">
+            <input id="library-input" class="form-input" type="text" dir="auto" autocomplete="off" aria-describedby="library-status">
+            <button type="submit" class="btn-primary">Save</button>
+            <button type="button" id="library-cancel" class="btn-outline">Cancel</button>
+          </div>
+        </form>
+        <div id="library-starters" hidden>
+          <p>Choose a starter pack</p>
+          <button type="button" id="library-general" class="btn-outline">General</button>
+          <button type="button" id="library-legacy" class="btn-outline">Legacy codes</button>
+        </div>
+        <p id="library-empty" hidden>No reusable tags yet.</p>
+        <button type="button" id="library-empty-starter" class="library-link" data-starters hidden>Load starter tags</button>
+        <ul id="library-list"></ul>
+        <p id="library-status" class="library-status" role="status"></p>
+      </div>
+      <div class="modal-footer"><button type="button" class="btn-primary" data-library-close>Done</button></div>
+    </div></div>
   </div>
 
   <!-- Admin Modal -->

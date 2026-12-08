@@ -112,6 +112,7 @@ async function checkSpreadsheet(page, origin) {
   await page.locator('[data-click-control="#save-btn"]').click();
   const jsonStatus = page.locator('#session-save-status');
   const savedJson = 'Saved committed intervals: C:/Fixture/session.json. The interval draft is not included.';
+  await jsonStatus.filter({hasText:savedJson}).waitFor();
   assert.equal(await jsonStatus.innerText(), savedJson);
   await openMenu(page, 'file');
   assert.equal(await status.innerText(), folderText(custom));

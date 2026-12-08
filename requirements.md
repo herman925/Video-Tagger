@@ -19,7 +19,7 @@ Local media starts in audio-only mode. For a ready file with a video track, **Sw
 ## Capture and review
 
 1. With a ready recording and a Recording ID, select **Mark Start**, then play or seek and select **Mark End**. Seeking keeps captured times fixed. If the end precedes the start, seek forward and mark the end again.
-2. Use **Browse tags** to select several tags from the full list, or **Find or create a tag** to search or create a Chinese or English tag inline. Select any combination of Cantonese, English and Mandarin, and enter optional remarks. **Add Interval** commits the completed draft to the list, timeline and summary. **Cancel** clears the draft.
+2. Use **Browse tags** to select reusable or session labels from the searchable picker, or **Find or create a tag** to search or create and select a reusable tag inline. **Manage tags** opens the local library for team pack import, starter tags, renaming and archiving. Select any combination of Cantonese, English and Mandarin, and enter optional remarks. **Add Interval** commits the completed draft to the list, timeline and summary. **Cancel** clears the draft.
 3. Select **Tag list** to see the interval count and rows. Each row has separate start and end buttons for seeking. Its tags, languages and remarks open their respective editors. Deleting a row requires confirmation. On the timeline, select an interval to seek to its start. Where intervals overlap, choose the one you want.
 4. Select **Tag summary** for label counts in descending frequency. An unlabeled interval counts as `9999`. The list and summary are separate review tabs, also available under **View**.
 
