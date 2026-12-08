@@ -189,13 +189,13 @@ function initTags() {
       }
       if (problem) {
         input.setAttribute("aria-invalid", "true");
-        status.textContent = problem;
+        ui.setText(status, problem);
         input.focus();
         return;
       }
       select(label);
       reset();
-      status.textContent = "Added and selected: " + label;
+      ui.setText(status, 'Added and selected: {label}', { label });
       input.focus();
     });
     return reset;
@@ -375,6 +375,10 @@ function initTags() {
       pendingTags = [];
       updateAddTagsButtonText();
     }
+    renderTagRows();
+  }
+
+  function renderTagRows() {
     tagListBody.replaceChildren();
     const sortedTags = [...window._timelineTags].sort((a, b) => a.start - b.start);
     const count = document.getElementById('bench-tag-count');
@@ -472,7 +476,7 @@ function initTags() {
   }
 
   window.renderTagList = renderTagList;
-  document.addEventListener('interface-language-change', renderTagList);
+  document.addEventListener('interface-language-change', renderTagRows);
   remarksInput?.addEventListener('input', updateDraftActions);
 
   // A held Enter must not activate the next button after focus moves.

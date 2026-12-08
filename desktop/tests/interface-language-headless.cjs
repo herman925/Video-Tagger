@@ -33,13 +33,30 @@ async function sessionWorkflow(page) {
   assert.equal(dialogs.pop(), '請輸入 YouTube 網址。');
   await page.locator('#local-video-input').setInputFiles(syntheticAudio());
   await page.locator('body.local-media-active').waitFor();
+  assert.equal(await page.locator('[data-message="recording.id"]').innerText(), '錄製識別碼');
+  assert.equal(await page.locator('#session-languages-label').innerText(), '片段語言');
+  assert.equal(await page.locator('#vid-input').inputValue(), 'fixture');
+  await page.locator('#export-btn').click();
+  assert.equal(await page.locator('#csv-status').innerText(), '沒有可匯出的標籤。');
   await page.locator('#vid-input').fill('測試-Open');
+  await page.locator('#open-add-tag-modal-btn').click();
+  const custom = page.locator('#add-custom-tag');
+  await custom.fill('Open');
+  await custom.press('Enter');
+  assert.equal(await page.locator('#add-custom-tag-status').innerText(), '已新增並選取：Open');
+  await custom.fill('Open');
+  await custom.press('Enter');
+  assert.match(await page.locator('#add-custom-tag-status').innerText(), /相同名稱的標籤/);
+  await page.locator('#add-tag-modal-save-btn').click();
   await page.locator('#tag-remarks-input').fill('Keyboard Help');
   const language = page.locator('[data-lang="Mandarin"]');
   if (await language.getAttribute('aria-pressed') !== 'true') await language.click();
   await page.locator('#bench-capture-title').click();
   await page.keyboard.press('i');
   assert.ok(await page.locator('#end-tag-btn').isEnabled());
+  const draftSave = JSON.parse(await downloadBytes(page, '#save-btn'));
+  assert.equal(draftSave.tags.length, 0);
+  assert.match(await page.locator('#session-save-status').innerText(), /未包括片段草稿/);
   await picker.selectOption('zh-Hans');
   assert.match(await page.locator('#bench-mark-status').innerText(), /已标记起点/);
   assert.equal(await page.locator('#vid-input').inputValue(), '測試-Open');
@@ -60,6 +77,7 @@ async function sessionWorkflow(page) {
   const saved = JSON.parse(referenceJSON);
   assert.equal(saved.vid, '測試-Open');
   assert.equal(saved.tags[0].remarks, 'Keyboard Help');
+  assert.deepEqual(saved.tags[0].label, ['Open']);
   assert.ok(saved.tags[0].languages.includes('Mandarin'));
   assert.equal(saved.tags[0].end, 5);
   assert.match(referenceCSV.toString(), /Cantonese,English,Mandarin/);
@@ -92,16 +110,39 @@ async function sessionWorkflow(page) {
     assert.deepEqual(await downloadBytes(page, '#export-xlsx-btn'), referenceExcel);
   }
   // Ordinary English words may also be researchers' literal tag and remark values.
-  saved.tags[0].label = ['Open'];
+  saved.tags[0].label = ['Save'];
   const chooser = page.waitForEvent('filechooser');
   await page.locator('#load-btn').click();
   await (await chooser).setFiles({ name: 'fixture.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(saved)) });
-  await page.locator('#tag-list-body .bench-tag-label').filter({ hasText: /^Open$/ }).waitFor();
+  await page.locator('#tag-list-body .bench-tag-label').filter({ hasText: /^Save$/ }).waitFor();
   await picker.selectOption('zh-Hans');
-  assert.equal(await page.locator('#tag-list-body .bench-tag-label').innerText(), 'Open');
+  assert.equal(await page.locator('#tag-list-body .bench-tag-label').innerText(), 'Save');
   assert.equal(await page.locator('#tag-list-body .bench-remarks').innerText(), 'Keyboard Help');
   assert.deepEqual(JSON.parse(await downloadBytes(page, '#save-btn')), saved);
-  assert.match((await downloadBytes(page, '#export-btn')).toString(), /Mandarin,Open,Remarks/);
+  assert.match((await downloadBytes(page, '#export-btn')).toString(), /Mandarin,Save,Remarks/);
+  for (const [locale, customAction, added, commit] of [
+    ['en', 'Add and select', 'Added and selected: ', 'Add Interval'],
+    ['zh-Hant', '新增並選取', '已新增並選取：', '加入片段'],
+    ['zh-Hans', '添加并选择', '已添加并选择：', '添加片段'],
+  ]) {
+    await picker.selectOption(locale);
+    const label = 'Fixture-' + locale;
+    await page.locator('#open-add-tag-modal-btn').click();
+    await custom.fill(label);
+    await page.locator('#add-custom-tag-form').getByRole('button', { name: customAction }).click();
+    assert.equal(await page.locator('#add-custom-tag-status').innerText(), added + label);
+    await page.locator('#add-tag-modal-save-btn').click();
+    await page.locator('#tag-remarks-input').fill('Save');
+    await page.locator('#bench-capture-title').click();
+    await page.keyboard.press('i');
+    await page.keyboard.press('o');
+    await page.getByRole('button', { name: commit, exact: true }).click();
+    const session = JSON.parse(await downloadBytes(page, '#save-btn'));
+    assert.deepEqual(session.tags.at(-1).label, [label]);
+    assert.equal(session.tags.at(-1).remarks, 'Save');
+    assert.ok((await downloadBytes(page, '#export-btn')).toString().includes(label));
+    assert.ok((await downloadBytes(page, '#export-xlsx-btn')).includes(Buffer.from(label)));
+  }
   await page.setViewportSize({ width: 370, height: 640 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   console.log('PASS real local media, I / Right / O, editable values and byte-identical JSON, CSV and XLSX');
