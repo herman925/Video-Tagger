@@ -37,23 +37,23 @@ html = change(html, /<div class="hero-field">\s*<label class="hero-label" for="y
             </form>`);
 html = change(html, /<script src="js\/player\/youtubeController\.js"><\/script>/, '<script src="desktop-youtube.js"></script>');
 html = change(html, /<div id="youtube-container" hidden><\/div>/,
-  '$&\n            <div id="desktop-youtube-frame" aria-label="YouTube video frame"><p id="desktop-youtube-frame-note">Loading YouTube…</p></div>');
-html = change(html, /<div class="bench-mode-actions">/, '<p id="desktop-youtube-status" role="status"></p>$&');
+  '$&\n            <div id="desktop-youtube-frame" role="region" tabindex="-1" aria-label="YouTube video frame"><p id="desktop-youtube-frame-note">Loading YouTube…</p></div>');
+html = change(html, /<div class="bench-mode-actions">/,
+  '<p id="desktop-youtube-status" role="status"></p>\n            $&');
+html = change(html, /<div id="video-layout" class="tagging-grid">/,
+  '<p class="bench-hint desktop-youtube-resize"><a href="#desktop-youtube-frame">Bring the video and marking controls into view</a></p>\n      $&');
 html = change(html, /<script src="js\/tagging\/export\.js">/, '<script src="desktop-export.js"></script>\n  <script src="js/tagging/export.js">');
 html = change(html, /<link rel="stylesheet" href="css\/workbench\.css">/,
   '$&\n  <link rel="stylesheet" href="desktop.css">');
-html = change(html, /<\/div>\s*<\/div>\s*<\/section>\s*<div id="video-layout"/, `</div>
-        </div>
-        <div class="desktop-export" aria-label="CSV export destination">
-          <p>CSV folder: <bdi id="csv-folder">Checking…</bdi></p>
-          <div class="desktop-export-actions">
-            <button id="choose-csv-folder" type="button" class="btn-outline">Choose folder</button>
-            <button id="reset-csv-folder" type="button" class="btn-outline">Use default folder</button>
+html = change(html, /(<section class="bench-file-actions"[^>]*>[\s\S]*?)(        <\/section>)/, `$1          <div class="desktop-export" aria-label="CSV export destination">
+            <p>CSV folder: <bdi id="csv-folder">Checking…</bdi></p>
+            <div class="desktop-export-actions">
+              <button id="choose-csv-folder" type="button" class="btn-outline">Choose folder</button>
+              <button id="reset-csv-folder" type="button" class="btn-outline">Use default folder</button>
+            </div>
+            <p id="csv-status" role="status" aria-atomic="true"></p>
           </div>
-          <p id="csv-status" role="status" aria-atomic="true"></p>
-        </div>
-      </section>
-      <div id="video-layout"`);
+$2`);
 html = html.replaceAll('class="material-symbols-outlined">close<', 'aria-hidden="true">×<')
   .replaceAll('class="material-symbols-outlined">play_circle<', 'aria-hidden="true">▶<');
 // Tauri hashes the script assets; do not allow arbitrary inline scripts.
