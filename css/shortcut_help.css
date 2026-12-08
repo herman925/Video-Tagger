@@ -29,10 +29,18 @@
 
 /* Shortcut Help Modal Styles */
 #shortcut-help-modal {
-  position: fixed;
-  z-index: 10000;
-  top: 0; left: 0; width: 100vw; height: 100vh;
-  display: none;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+#shortcut-help-modal::backdrop {
+  background: transparent;
 }
 .shortcut-modal-backdrop {
   position: absolute;

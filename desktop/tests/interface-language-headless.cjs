@@ -23,6 +23,36 @@ async function downloadBytes(page, id) {
   return fs.readFile(await (await download).path());
 }
 
+async function checkKeyboardHelp(page) {
+  for (const [locale, help, helpButton, close] of [
+    ['en', 'Keyboard Shortcuts', 'Keyboard Help', 'Close'],
+    ['zh-Hant', '鍵盤快速鍵', '鍵盤操作說明', '關閉'],
+    ['zh-Hans', '键盘快捷键', '键盘操作说明', '关闭'],
+  ]) {
+    const picker = page.locator('#interface-language');
+    await picker.selectOption(locale);
+    assert.equal(await page.locator('html').getAttribute('lang'), locale);
+    await picker.focus();
+    await page.keyboard.press('?');
+    const dialog = page.getByRole('dialog', { name: help, exact: true });
+    assert.equal(await dialog.isVisible(), false);
+    const trigger = page.getByRole('button', { name: helpButton, exact: true });
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+    const closeButtons = dialog.getByRole('button', { name: close, exact: true });
+    assert.ok(await closeButtons.first().evaluate(button => button === document.activeElement), locale);
+    assert.deepEqual(await dialog.locator('kbd').allTextContents(),
+      ['Space', 'I', '←', 'O', '→', '?', 'Alt + ←', 'Alt + →', 'Ctrl + ←', 'Ctrl + →']);
+    await page.keyboard.press('Shift+Tab');
+    assert.ok(await closeButtons.last().evaluate(button => button === document.activeElement), locale);
+    await page.keyboard.press('Tab');
+    assert.ok(await closeButtons.first().evaluate(button => button === document.activeElement), locale);
+    await page.keyboard.press('Escape');
+    assert.equal(await dialog.isVisible(), false);
+    assert.ok(await trigger.evaluate(button => button === document.activeElement), locale);
+  }
+}
+
 async function sessionWorkflow(page) {
   const picker = page.locator('#interface-language');
   const dialogs = [];
@@ -167,22 +197,11 @@ async function sessionWorkflow(page) {
     // Exercise actual downloads through the supported fallback without invoking an OS picker.
     await page.addInitScript(() => { window.showSaveFilePicker = undefined; });
     await page.goto(url);
-    for (const [locale, open, help] of [
-      ['en', 'Open', 'Keyboard Shortcuts'],
-      ['zh-Hant', '開啟', '鍵盤快速鍵'],
-      ['zh-Hans', '打开', '键盘快捷键'],
-    ]) {
+    for (const [locale, open] of [['en', 'Open'], ['zh-Hant', '開啟'], ['zh-Hans', '打开']]) {
       await page.locator('#interface-language').selectOption(locale);
-      assert.equal(await page.locator('html').getAttribute('lang'), locale);
       assert.equal(await page.locator('#load-youtube-btn').innerText(), open);
-      await page.locator('#interface-language').focus();
-      await page.keyboard.press('?');
-      assert.equal(await page.locator('#shortcut-help-modal').isVisible(), false);
-      await page.locator('[data-keyboard-help]').click();
-      assert.equal(await page.locator('#shortcut-modal-title').innerText(), help);
-      assert.ok(await page.locator('kbd').allTextContents().then(keys => keys.includes('I') && keys.includes('O')));
-      await page.keyboard.press('Escape');
     }
+    await checkKeyboardHelp(page);
     console.log('PASS language picker and keyboard help in three languages');
     await sessionWorkflow(page);
   });
@@ -196,6 +215,7 @@ async function sessionWorkflow(page) {
       } } };
     });
     await desktop.goto(url);
+    await checkKeyboardHelp(desktop);
     await desktop.locator('#interface-language').selectOption('zh-Hant');
     assert.equal(await desktop.locator('#desktop-youtube-open').innerText(), '開啟 YouTube');
     assert.equal(await desktop.locator('#choose-csv-folder').textContent(), '選擇資料夾');

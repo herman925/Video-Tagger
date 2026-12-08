@@ -1,11 +1,9 @@
 // Keyboard Shortcut Help Popup
 function initShortcutHelp() {
   // Create modal HTML with modern design
-  const modal = document.createElement('div');
+  const modal = document.createElement('dialog');
   modal.id = 'shortcut-help-modal';
   modal.className = 'modal';
-  modal.setAttribute('role', 'dialog');
-  modal.setAttribute('aria-modal', 'true');
   modal.setAttribute('aria-labelledby', 'shortcut-modal-title');
   modal.hidden = true;
   modal.innerHTML = `
@@ -14,7 +12,7 @@ function initShortcutHelp() {
       <div class="modal-content">
         <div class="modal-header">
           <h2 id="shortcut-modal-title" data-message="shortcuts.title">Keyboard Shortcuts</h2>
-          <button class="icon-btn" data-shortcut-close type="button" aria-label="Close" data-message-label="shortcuts.close">
+          <button class="icon-btn" data-shortcut-close type="button" aria-label="Close" data-message-label="shortcuts.close" autofocus>
             <span class="material-symbols-outlined">close</span>
           </button>
         </div>
@@ -73,20 +71,32 @@ function initShortcutHelp() {
   document.body.appendChild(modal);
   ui.translateMarkup(modal);
 
-  // Show/hide logic
-  function showModal() { 
+  function showModal() {
+    if (modal.open) return;
     modal.hidden = false;
-    modal.style.display = 'flex';
+    modal.showModal();
   }
-  function hideModal() { 
+  function hideModal() {
+    modal.close();
     modal.hidden = true;
-    modal.style.display = 'none';
   }
-  
-  // Wire up close buttons
-  const closeButtons = modal.querySelectorAll('[data-shortcut-close]');
-  closeButtons.forEach(btn => {
-    btn.addEventListener('click', hideModal);
+
+  modal.querySelectorAll('[data-shortcut-close]').forEach(control => {
+    control.addEventListener('click', hideModal);
+  });
+  modal.addEventListener('cancel', event => {
+    event.preventDefault();
+    hideModal();
+  });
+
+  const [firstClose, lastClose] = modal.querySelectorAll('button[data-shortcut-close]');
+  modal.addEventListener('keydown', event => {
+    if (event.key !== 'Tab') return;
+    const [from, to] = event.shiftKey ? [firstClose, lastClose] : [lastClose, firstClose];
+    if (event.target === from) {
+      event.preventDefault();
+      to.focus();
+    }
   });
 
   // Keyboard shortcut: ? to open
@@ -95,10 +105,6 @@ function initShortcutHelp() {
       if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || isEditingTagOrInput()) return;
       e.preventDefault();
       showModal();
-    }
-    if (e.key === 'Escape' && !modal.hidden) {
-      e.preventDefault();
-      hideModal();
     }
   });
   
