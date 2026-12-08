@@ -28,10 +28,15 @@ const { youtube } = require('./youtube.cjs');
     await scenario('Native YouTube entry without debugging', async ({native}) => {
       await native('open-youtube');
       report('YouTube public entry', 'Attempted', 'Guest keyboard submitted the official sample through the packaged form');
+      let requestedInlinePlayer = false;
       const state = await until(async () => {
         const result = await native('youtube-status').catch(() => 'pending');
-        return result !== 'pending' && result;
-      }, 33000).catch(() => 'no terminal workbench status observed');
+        const isInlineRequest = result === 'workbench requested the inline player';
+        requestedInlinePlayer ||= isInlineRequest;
+        return result !== 'pending' && !isInlineRequest && result;
+      }, 33000).catch(() => requestedInlinePlayer
+        ? 'workbench requested the inline player. No terminal provider status observed'
+        : 'no terminal workbench status observed');
       report('Genuine inline playback', 'Attempted / unavailable', state + '. An advancing clock was not verified.');
     }, { nativeOnly: true });
   }
