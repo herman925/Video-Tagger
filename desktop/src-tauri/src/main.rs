@@ -7,7 +7,7 @@ mod youtube;
 use std::{fs, io::{self, Read, Write}, path::{Path, PathBuf}, sync::atomic::{AtomicBool, Ordering}};
 use tauri::{Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, webview::NewWindowResponse};
 
-const MAX_CSV_BYTES: usize = 32 * 1024 * 1024;
+const MAX_SPREADSHEET_BYTES: usize = 32 * 1024 * 1024;
 const MAX_PREF_BYTES: u64 = 256 * 1024;
 
 struct Destinations {
@@ -24,12 +24,12 @@ impl Drop for Busy<'_> {
 impl Destinations {
     fn begin(&self) -> Result<Busy<'_>, String> {
         self.busy.compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
-            .map(|_| Busy(&self.busy)).map_err(|_| "A CSV operation is already running.".into())
+            .map(|_| Busy(&self.busy)).map_err(|_| "A spreadsheet operation is already running.".into())
     }
 }
 
 fn settings_error(e: impl std::fmt::Display) -> String {
-    format!("Could not read or update the CSV folder setting: {e}. Try Use default folder or check your app settings permissions.")
+    format!("Could not read or update the spreadsheet folder setting: {e}. Try Use default folder or check your app settings permissions.")
 }
 
 fn custom_folder(prefs: &Path) -> Result<Option<PathBuf>, String> {
@@ -58,7 +58,7 @@ fn remember(prefs: &Path, path: &Path) -> Result<(), String> {
 }
 
 async fn io_task<T: Send + 'static>(job: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
-    tauri::async_runtime::spawn_blocking(job).await.map_err(|_| "The CSV operation stopped unexpectedly. Check the destination before retrying.".to_string())?
+    tauri::async_runtime::spawn_blocking(job).await.map_err(|_| "The spreadsheet operation stopped unexpectedly. Check the destination before retrying.".to_string())?
 }
 
 #[tauri::command]
@@ -91,7 +91,7 @@ async fn choose_csv_folder(window: WebviewWindow, state: State<'_, Destinations>
                 if matches!(p.kind(), std::path::Prefix::Disk(_))) && current.is_dir()).then_some(current))
         }
     }).await?;
-    let mut picker = rfd::AsyncFileDialog::new().set_parent(&window).set_title("Choose the CSV export folder");
+    let mut picker = rfd::AsyncFileDialog::new().set_parent(&window).set_title("Choose the spreadsheet export folder");
     if let Some(initial) = initial { picker = picker.set_directory(initial); }
     let Some(selection) = picker.pick_folder().await else { return Ok(None); };
     let path = selection.path().to_owned();
@@ -104,7 +104,7 @@ async fn choose_csv_folder(window: WebviewWindow, state: State<'_, Destinations>
 
 #[tauri::command]
 async fn export_csv(state: State<'_, Destinations>, stem: String, text: String) -> Result<PathBuf, String> {
-    if !text.starts_with('\u{feff}') || text.len() > MAX_CSV_BYTES {
+    if !text.starts_with('\u{feff}') || text.len() > MAX_SPREADSHEET_BYTES {
         return Err("CSV must be in the app's UTF-8 format and at most 32 MiB. Save the session as JSON if the CSV is too large.".into());
     }
     let _busy = state.begin()?;
@@ -119,9 +119,51 @@ async fn export_csv(state: State<'_, Destinations>, stem: String, text: String) 
     }).await
 }
 
+fn workbook_payload(payload: &[u8]) -> Result<(&str, &[u8]), String> {
+    let invalid = || "Invalid Excel workbook payload or workbook exceeds 32 MiB.".to_string();
+    let split = payload.iter().take(481).position(|&byte| byte == 0).ok_or_else(invalid)?;
+    let stem = std::str::from_utf8(&payload[..split]).map_err(|_| invalid())?;
+    let bytes = &payload[split + 1..];
+    // The trusted local writer creates a stored ZIP32 workbook; check the format boundary.
+    if stem.is_empty() || bytes.len() < 52 || bytes.len() > MAX_SPREADSHEET_BYTES
+        || !bytes.starts_with(b"PK\x03\x04") || !bytes[bytes.len()-22..].starts_with(b"PK\x05\x06") {
+        return Err(invalid());
+    }
+    Ok((stem, bytes))
+}
+
+#[tauri::command]
+async fn export_xlsx(window: WebviewWindow, state: State<'_, Destinations>, request: tauri::ipc::Request<'_>) -> Result<PathBuf, String> {
+    if window.label() != "main" { return Err("Only the workbench can export a workbook.".into()); }
+    // The custom protocol uses raw bytes; Tauri's postMessage fallback serializes bytes as a JSON array.
+    let fallback;
+    let payload = match request.body() {
+        tauri::ipc::InvokeBody::Raw(bytes) => bytes.as_slice(),
+        tauri::ipc::InvokeBody::Json(value) => {
+            let array = value.as_array().filter(|a| a.len() <= MAX_SPREADSHEET_BYTES + 481)
+                .ok_or("Invalid Excel workbook payload.")?;
+            fallback = array.iter().map(|value| value.as_u64().and_then(|n| u8::try_from(n).ok())
+                .ok_or("Invalid Excel workbook byte.")).collect::<Result<Vec<_>, _>>()?;
+            &fallback
+        }
+    };
+    let (stem, bytes) = workbook_payload(payload)?;
+    let (stem, bytes) = (stem.to_owned(), bytes.to_vec());
+    let _busy = state.begin()?;
+    let (prefs, default) = (state.prefs.clone(), state.default.clone());
+    io_task(move || {
+        let custom = custom_folder(&prefs)?;
+        let is_default = custom.is_none();
+        let folder = custom.unwrap_or(default);
+        csv_file::write_xlsx(&folder, is_default, &stem, &bytes).map_err(|e| {
+            format!("Could not confirm the Excel save in {}: {e}. Check for the file before retrying. Reconnect the drive, check write access and free space, or choose a different folder.", folder.display())
+        })
+    }).await
+}
+
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![csv_folder, choose_csv_folder, reset_csv_folder, export_csv,
+        .invoke_handler(tauri::generate_handler![csv_folder, choose_csv_folder, reset_csv_folder, export_csv, export_xlsx,
             session_file::save_session_json,
             youtube::youtube_open, youtube::youtube_snapshot, youtube::youtube_control, youtube::youtube_close])
         .on_window_event(|window, event| {

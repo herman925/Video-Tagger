@@ -46,7 +46,11 @@ cargo build --locked --release --manifest-path desktop/portable-cleanup/Cargo.to
 
 ZIP timestamps and compiler metadata may change across rebuilds; use the SHA256SUMS created alongside each build. The output must not already exist. The package script builds a dependency notice from the Windows Cargo graph. Review licensing rights before any wider redistribution.
 
-Desktop stages only explicitly listed assets, strips external startup requests, supplies a Windows-only YouTube entry, and restricts navigation and script sources. Only the bundled workbench can invoke the CSV commands or the JSON Save As command. CSV bytes are the same as the web download, including UTF-8 BOM and LF line endings. Save session writes the editable JSON to the location chosen in Save As and shows the full path after the write. Load session opens a file chooser.
+Desktop stages only explicitly listed assets, strips external startup requests, supplies a Windows-only YouTube entry, and restricts navigation and script sources. Only the bundled workbench can invoke the spreadsheet commands or the JSON Save As command. CSV bytes are the same as the web download, including UTF-8 BOM and LF line endings. Save session writes the editable JSON to the location chosen in Save As and shows the full path after the write. Load session opens a file chooser.
+
+## Verify Excel export
+
+On Windows with Excel installed, run `pwsh -File desktop/tests/verify-excel-export.ps1` from the repository root. Set `PLAYWRIGHT_MODULE` to your Playwright installation and `VT_QA_CHROMIUM` to an installed Chromium executable if needed. The check downloads a synthetic workbook through the web UI, compares the CSV bytes, and reopens the saved JSON. A separate hidden Excel instance opens the workbook read-only with the standard load mode and records every cell value and type. The workbook and JSON report remain in the printed temporary directory.
 
 ## Headless playback test
 

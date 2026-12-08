@@ -1,5 +1,6 @@
 .desktop-export { grid-column: 1 / -1; min-width: 0; overflow-wrap: anywhere; font-size: .875rem; }
 .desktop-export p { margin: .25rem 0; }
+.desktop-export #csv-folder-line:has(+ #csv-status:not(:empty)) { display: none; }
 .desktop-export-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
 #csv-status:empty, #desktop-youtube-open-status:empty, #desktop-youtube-status:empty { margin: 0; }
 #desktop-youtube-help, #desktop-youtube-open-status, #desktop-youtube-status { font-size: .875rem; }
