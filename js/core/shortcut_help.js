@@ -27,7 +27,7 @@ function initShortcutHelp() {
               <kbd class="kbd">Space</kbd>
             </div>
             <div class="shortcut-item" style="display: flex; justify-space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--border-color);">
-              <span style="font-size: 14px; color: var(--text-secondary);" data-message="shortcuts.markStart">Set Start Marker</span>
+              <span style="font-size: 14px; color: var(--text-secondary);" data-message="shortcuts.markStart">Mark draft start</span>
               <kbd class="kbd">I</kbd>
             </div>
             <div class="shortcut-item" style="display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--border-color);">
@@ -35,7 +35,7 @@ function initShortcutHelp() {
               <kbd class="kbd">←</kbd>
             </div>
             <div class="shortcut-item" style="display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--border-color);">
-              <span style="font-size: 14px; color: var(--text-secondary);" data-message="shortcuts.markEnd">Set End Marker</span>
+              <span style="font-size: 14px; color: var(--text-secondary);" data-message="shortcuts.markEnd">Mark draft end (does not add interval)</span>
               <kbd class="kbd">O</kbd>
             </div>
             <div class="shortcut-item" style="display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--border-color);">

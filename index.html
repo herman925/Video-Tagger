@@ -148,7 +148,7 @@
               <button id="start-tag-btn" type="button" class="btn-primary" aria-keyshortcuts="I">Mark Start</button>
               <button id="end-tag-btn" type="button" class="btn-neutral" aria-keyshortcuts="O">Mark End</button>
             </div>
-            <p id="bench-mark-status" class="bench-hint" role="status">Seek to the beginning, then mark start.</p>
+            <p id="bench-mark-status" class="bench-hint" role="status" aria-atomic="true">Seek to the beginning, then mark start.</p>
             <!-- Remarks Section -->
             <div class="control-section">
               <label for="tag-remarks-input" class="form-label">Remarks <span class="bench-hint">(optional)</span></label>
@@ -156,16 +156,16 @@
             </div>
             <div class="compact-controls-row">
               <div class="compact-field">
-                <label class="compact-label" for="vid-input">VID <span class="required" aria-hidden="true">*</span></label>
+                <label class="compact-label" for="vid-input"><span data-message="recording.id">Recording ID</span> <span class="required" aria-hidden="true">*</span></label>
                 <input type="text" id="vid-input" class="compact-input form-input" required>
               </div>
 
               <div class="compact-field">
-                <span class="compact-label" id="session-languages-label">Languages</span>
+                <span class="compact-label" id="session-languages-label" data-message="interval.languages">Interval languages</span>
                 <div class="language-pills compact-pills" role="group" aria-labelledby="session-languages-label">
-                  <button class="lang-pill session-language-pill" data-lang="Cantonese" aria-label="Cantonese" data-default="true">Cant</button>
-                  <button class="lang-pill session-language-pill" data-lang="English" aria-label="English" data-default="true">Eng</button>
-                  <button class="lang-pill session-language-pill" data-lang="Mandarin" aria-label="Mandarin">Mand</button>
+                  <button class="lang-pill session-language-pill" data-lang="Cantonese" aria-label="Cantonese">Cantonese</button>
+                  <button class="lang-pill session-language-pill" data-lang="English" aria-label="English">English</button>
+                  <button class="lang-pill session-language-pill" data-lang="Mandarin" aria-label="Mandarin">Mandarin</button>
                 </div>
               </div>
 
@@ -174,6 +174,10 @@
               </div>
             </div>
 
+            <div class="mark-buttons bench-draft-actions">
+              <button id="add-interval-btn" type="button" class="btn-primary" disabled>Add Interval</button>
+              <button id="cancel-interval-btn" type="button" class="btn-outline" disabled>Cancel</button>
+            </div>
           </section>
           <section class="bench-panel bench-playback bench-playback-details" aria-label="Timeline and playback tools">
             <div class="bench-timeline">
@@ -377,7 +381,7 @@
 
           <!-- Tags List -->
           <div style="margin-top: 24px; color: var(--text-secondary); font-size: 14px;">
-            Selected tags will be applied when marking intervals.
+            Selected tags will be included when you choose Add Interval.
           </div>
         </div>
         <div class="modal-footer">

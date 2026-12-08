@@ -48,6 +48,9 @@ async function sessionWorkflow(page) {
   await page.keyboard.press('ArrowRight');
   await page.waitForFunction(() => document.querySelector('video').currentTime >= 4.9);
   await page.keyboard.press('o');
+  assert.match(await page.locator('#bench-mark-status').innerText(), /添加片段/);
+  assert.equal(await page.locator('#tag-list-body tr').count(), 0);
+  await page.locator('#add-interval-btn').click();
   const row = page.locator('#tag-list-body tr');
   assert.match(await row.innerText(), /Keyboard Help/);
   const referenceJSON = await downloadBytes(page, '#save-btn');

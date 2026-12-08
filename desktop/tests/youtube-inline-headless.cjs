@@ -2,6 +2,7 @@
 const assert = require('node:assert/strict');
 const { withWorkbench } = require('./private-workbench.cjs');
 
+const { checkIntervalSession } = require('./interval-session-qa.cjs');
 const { checkLocalModes } = require('./local-mode-qa.cjs');
 const { checkShortcuts, checkPlayerFocusBoundary } = require('./shortcut-qa.cjs');
 const fixture = process.argv[2];
@@ -25,8 +26,12 @@ async function checkDesktop(page, origin) {
         fakeClock.seconds=args.action.seconds;
         fakeClock.seek=args.action.id;
       }
-      if (cmd === 'save_session_json') return 'Fixture session.json';
-      if (cmd === 'export_csv') return 'Fixture tags.csv';
+      if (cmd === 'save_session_json') {
+        window.savedJson = args.text;
+        if (window.deferSave) await new Promise(resolve => { window.finishSave = resolve; });
+        return 'Fixture session.json';
+      }
+      if (cmd === 'export_csv') { window.savedCsv = args.text; return 'Fixture tags.csv'; }
       if (cmd==='csv_folder') return '(test folder)';
       return null;
     }}};
@@ -79,9 +84,11 @@ async function checkDesktop(page, origin) {
   await page.evaluate(() => { fakeClock.seconds = 2; });
   await wait(() => window.ytPlayer.getCurrentTime() === 2);
   await page.locator('#end-tag-btn').click();
-  assert.ok(await page.getByRole('button', {name: /Edit remarks for interval 1: Minimum window note/}).count());
+  assert.equal(await page.locator('#tag-list-body tr').count(), 0);
   assert.ok(await page.locator('#desktop-youtube-frame').evaluate(el => el.getBoundingClientRect().top >= 0));
   assert.ok(await page.locator('#tag-remarks-input').evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+  await page.getByRole('button', { name: 'Add Interval', exact: true }).click();
+  assert.ok(await page.getByRole('button', {name: /Edit remarks for interval 1: Minimum window note/}).count());
   page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', {name: 'Delete interval 1'}).click();
   await page.evaluate(() => { fakeClock.seconds = 1; });
@@ -121,6 +128,11 @@ async function checkDesktop(page, origin) {
   assert.equal(await page.evaluate(() => document.activeElement.id), "end-tag-btn");
   await page.evaluate(() => {fakeClock.seconds=3;});
   await wait(() => window.ytPlayer.getCurrentTime()===3 && !!geometry.at(-1));
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "add-interval-btn");
+  assert.equal(await page.locator('#tag-list-body tr').count(), 0);
   await page.keyboard.press("Enter");
   assert.equal(await page.evaluate(() => document.activeElement.id), "start-tag-btn");
   assert.ok(await page.getByRole('button', {name:'Seek to start of interval 1: 00:00:01.000'}).count());
@@ -153,6 +165,7 @@ async function checkDesktop(page, origin) {
   await wait(()=>calls.includes('youtube_close'));
   assert.ok(!await page.locator('#desktop-youtube-frame').isVisible());
   await checkLocalModes(page, fixture);
+  await checkIntervalSession(page, true);
   await page.goto(origin);
   await checkShortcuts(page);
   console.log('Staged geometry, minimum-window capture, review seeks, editing, JSON/CSV actions, local mode switches and keyboard shortcuts passed.');
@@ -163,6 +176,7 @@ async function checkDesktop(page, origin) {
   await withWorkbench(false, async (page, url) => {
     await page.goto(url);
     await checkLocalModes(page, fixture);
+    await checkIntervalSession(page, false);
     await page.goto(url);
     await checkShortcuts(page);
     await checkPlayerFocusBoundary(page);

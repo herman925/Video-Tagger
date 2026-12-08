@@ -8,8 +8,8 @@ window.markDirty = () => { sessionRevision++; hasUnsavedChanges = true; };
 window.markSaved = () => { sessionRevision++; hasUnsavedChanges = false; };
 // Warn user if they attempt to close with unsaved changes
 window.addEventListener('beforeunload', e => {
-  if (!hasUnsavedChanges) return;
-  const msg = ui.message('You have unsaved changes. Press Cancel to return and click Save to preserve your tags, or press Leave to discard changes and close.');
+  if (!hasUnsavedChanges && !window.hasIntervalDraft?.()) return;
+  const msg = ui.message('You have unsaved changes. Add or cancel any draft before saving your session.');
   e.preventDefault();
   e.returnValue = msg;
   return msg;
@@ -94,22 +94,24 @@ document.addEventListener('DOMContentLoaded', () => {
   if (remarksInput) remarksInput.disabled = true;
   sessionLanguageButtons.forEach(btn => { btn.disabled = true; btn.setAttribute('aria-disabled', 'true'); });
 
+  let recordingIdIsExplicit = Boolean(vidInput?.value);
+  videoTaggerCore.keepRecordingId = () => { recordingIdIsExplicit = true; };
+  videoTaggerCore.suggestRecordingId = (kind, name) => {
+    if (!vidInput || recordingIdIsExplicit) return;
+    // File.name is normally a basename; strip either path separator defensively.
+    const basename = name.split(/[\\/]/).pop();
+    const stem = kind === 'local' ? basename.replace(/^(.+)\.[^.]+$/, '$1') : basename;
+    vidInput.value = stem.trim();
+    window.currentVID = vidInput.value;
+  };
+
   if (vidInput) {
     window.currentVID = vidInput.value.trim();
     vidInput.addEventListener('input', () => {
+      videoTaggerCore.keepRecordingId();
       window.currentVID = vidInput.value.trim();
       window.markDirty();
     });
-  }
-
-  sessionLanguageButtons.forEach(btn => {
-    btn.addEventListener('click', () => {
-      window.markDirty();
-    });
-  });
-
-  if (remarksInput) {
-    remarksInput.addEventListener('input', window.markDirty);
   }
 
   // No session lock. Controls are available once a video is loaded.
@@ -341,6 +343,7 @@ document.addEventListener('DOMContentLoaded', () => {
       clearTaggingSession('home');
 
       if (vidInput) {
+        recordingIdIsExplicit = false;
         vidInput.value = '';
         window.currentVID = '';
       }

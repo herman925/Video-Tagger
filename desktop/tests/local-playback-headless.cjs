@@ -59,6 +59,8 @@ withWorkbench(false, async (page, url) => {
   await page.getByRole('textbox', { name: 'Jump to time' }).fill('2');
   await page.getByRole('button', { name: 'Go to time' }).click();
   await page.getByRole('button', { name: 'Mark End' }).click();
+  assert.equal(await page.locator('#tag-list-body tr').count(), 0);
+  await page.getByRole('button', { name: 'Add Interval', exact: true }).click();
   const interval = page.getByRole('button', { name: /Seek to end of interval 1/ });
   await interval.waitFor();
   // Only the late decoder signal is simulated. The bad file above uses the real decoder.
