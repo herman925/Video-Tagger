@@ -1,10 +1,11 @@
 (() => {
   const invoke = window.__TAURI__.core.invoke;
   let usingDestination = false;
+  let destination = null;
   const byId = (id) => document.getElementById(id);
   const show = (key, values) => ui.setText(byId('csv-status'), key, values);
   const message = (error) => typeof error === 'string' ? error : error?.message || 'The operation did not finish.';
-  const showFolder = (folder) => { byId('csv-folder').textContent = folder; };
+  const showDestination = () => show('Spreadsheet folder: {destination}', { destination });
 
   async function run(action) {
     if (usingDestination) return;
@@ -45,21 +46,17 @@
 
   document.addEventListener('DOMContentLoaded', () => {
     byId('choose-csv-folder').addEventListener('click', () => run(async () => {
-      show('');
       const folder = await invoke('choose_csv_folder', { locale: document.documentElement.lang });
-      if (folder !== null) showFolder(folder);
+      if (folder !== null) destination = folder;
+      if (destination !== null) showDestination();
     }));
     byId('reset-csv-folder').addEventListener('click', () => run(async () => {
-      show('');
-      showFolder(await invoke('reset_csv_folder'));
+      destination = await invoke('reset_csv_folder');
+      showDestination();
     }));
     run(async () => {
-      try {
-        showFolder(await invoke('csv_folder'));
-      } catch (error) {
-        ui.setText(byId('csv-folder'), 'Unavailable');
-        throw error;
-      }
+      destination = await invoke('csv_folder');
+      showDestination();
     });
   });
 })();

@@ -282,4 +282,8 @@ const interfaceMessages = {
   "You have unsaved changes. Add or cancel any draft before saving your session.": ["尚有未儲存的修改。請先加入或取消草稿，再儲存工作階段。", "尚有未保存的更改。请先添加或取消草稿，再保存会话。"],
   "Download requested: {filename}. Check your browser’s Downloads to verify it finished.{notice}": ["已要求下載 {filename}。請在瀏覽器的下載記錄確認是否完成。{notice}", "已请求下载 {filename}。请在浏览器的下载记录中确认是否完成。{notice}"],
   "Saved earlier session snapshot: {destination}. Newer edits are still unsaved.{notice}": ["較早的工作階段版本已儲存至 {destination}。最新修改尚未儲存。{notice}", "较早的会话版本已保存到 {destination}。最新修改尚未保存。{notice}"],
+  "Spreadsheet folder: {destination}": ["試算表資料夾：{destination}", "电子表格文件夹：{destination}"],
+  "Checking spreadsheet folder…": ["正在檢查試算表資料夾…", "正在检查电子表格文件夹…"],
+  "Your browser chooses the download location.": ["下載位置由瀏覽器決定。", "下载位置由浏览器决定。"],
+  "Spreadsheet export": ["匯出試算表", "导出电子表格"],
 };

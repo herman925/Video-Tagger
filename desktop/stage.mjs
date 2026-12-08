@@ -45,14 +45,10 @@ html = change(html, /<div id="video-layout" class="tagging-grid">/,
 html = change(html, /<script src="js\/tagging\/export\.js">/, '<script src="desktop-export.js"></script>\n  <script src="js/tagging/export.js">');
 html = change(html, /<link rel="stylesheet" href="css\/workbench\.css">/,
   '$&\n  <link rel="stylesheet" href="desktop.css">');
-html = change(html, /(          <p id="csv-status"[^>]*><\/p>)/, `          <div class="desktop-export" aria-label="Spreadsheet export destination">
-            <div class="desktop-export-actions">
-              <button id="choose-csv-folder" type="button" class="btn-outline">Choose folder</button>
-              <button id="reset-csv-folder" type="button" class="btn-outline">Use default folder</button>
-            </div>
-            <p id="csv-folder-line">Spreadsheet folder: <bdi id="csv-folder">Checking…</bdi></p>
-$1
-          </div>`);
+html = change(html, /(<div class="spreadsheet-actions">[\s\S]*?)(\s*<\/div>)/, `$1
+                <button id="choose-csv-folder" type="button" class="btn-outline">Choose folder</button>
+                <button id="reset-csv-folder" type="button" class="btn-outline">Use default folder</button>$2`);
+html = change(html, /Your browser chooses the download location\./, 'Checking spreadsheet folder…');
 html = html.replaceAll('class="material-symbols-outlined">close<', 'aria-hidden="true">×<')
   .replaceAll('class="material-symbols-outlined">play_circle<', 'aria-hidden="true">▶<');
 // Tauri hashes the script assets; do not allow arbitrary inline scripts.

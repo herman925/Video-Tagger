@@ -149,7 +149,7 @@ async function sessionWorkflow(page) {
     assert.equal(await desktop.locator('#desktop-youtube-open-status').innerText(), '請輸入連至單一 YouTube 影片的 HTTPS 網址。');
     await desktop.locator('#interface-language').selectOption('zh-Hans');
     assert.equal(await desktop.locator('#desktop-youtube-open-status').innerText(), '请输入指向单个 YouTube 视频的 HTTPS 网址。');
-    assert.equal(await desktop.locator('#csv-folder').textContent(), 'C:/fixture/Open');
+    assert.equal(await desktop.locator('#csv-status').textContent(), '电子表格文件夹：C:/fixture/Open');
     await desktop.locator('#local-video-input').setInputFiles(syntheticAudio());
     await desktop.locator('#choose-csv-folder').click();
     assert.match(await desktop.locator('#csv-status').innerText(), /无法读取或更新电子表格文件夹设置：fixture detail/);
