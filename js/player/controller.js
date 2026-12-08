@@ -345,7 +345,14 @@
     const abort = () => { clean(); reject(signal.reason); };
     signal.addEventListener('abort', abort, {once:true});
     candidate.addEventListener('error', () => reject(new Error('Invalid media')), {once:true, signal});
-    candidate.addEventListener('canplay', () => resolve(() => {
+    function recheck({reuse}) {
+      if ((reuse && (videoElement !== candidate || global._currentObjectUrl !== objectUrl)) ||
+          candidate.currentSrc !== objectUrl || candidate.src !== objectUrl || candidate.error ||
+          candidate.readyState < candidate.HAVE_FUTURE_DATA) {
+        throw new Error('This video could not be opened. Try another local video file.');
+      }
+    }
+    function activate() {
       signal.removeEventListener('abort', abort);
       videoElement.replaceWith(candidate);
       videoElement = candidate;
@@ -366,7 +373,8 @@
       global.showApp();
       showPlayer();
       player.applyPlaybackSpeed();
-    }), {once:true, signal});
+    }
+    candidate.addEventListener('canplay', () => resolve({activate, recheck}), {once:true, signal});
     candidate.src = objectUrl;
     candidate.load();
   });

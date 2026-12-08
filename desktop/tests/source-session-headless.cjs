@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { readFile } = require('node:fs/promises');
 const path = require('node:path');
-const { withWorkbench } = require('./private-workbench.cjs');
+const { withWorkbench, openSourcePicker } = require('./private-workbench.cjs');
 const fixture = path.join(__dirname, 'fixtures/local-mode.webm');
 const session = (source, id) => ({
   name: 'annotations.json', mimeType: 'application/json',
@@ -77,6 +77,138 @@ async function installWebPlayer(page) {
       getPlayerState() { return this.state; }
       destroy() { this.frame.remove(); this.destroyed = true; }
     }};
+  });
+}
+
+for (const staged of [false, true]) {
+  test((staged ? 'Windows' : 'Web') + ' revalidates the same YouTube session before and after discard confirmation', async () => {
+    await withWorkbench(staged, async (page, url) => {
+      if (!staged) await installWebPlayer(page);
+      await page.addInitScript(staged => {
+        window.clock = {seconds:4, duration:120, state:2};
+        if (!staged) return;
+        window.nativeCalls = [];
+        window.__TAURI__ = {core:{async invoke(cmd, args) {
+          if (cmd.startsWith('youtube_')) nativeCalls.push({cmd, ...args});
+          if (cmd === 'youtube_open') return 'original-native-session';
+          if (cmd === 'youtube_snapshot') {
+            if (window.rejectSnapshot) {
+              window.rejectSnapshot = false;
+              throw new Error('Disconnected');
+            }
+            if (window.deferCheck) {
+              window.deferCheck = false;
+              await new Promise(resolve => { window.releaseSnapshot = resolve; });
+            }
+            return {...clock, visible:!!args.frame};
+          }
+        }}};
+      }, staged);
+      await page.goto(url);
+      const source = 'https://youtu.be/M7lc1UVf-VE';
+      await page.locator('#session-file-input').setInputFiles(session(source, 'Before reuse'));
+      if (!staged) {
+        await page.waitForFunction(() => players.length === 1);
+        await page.evaluate(() => players[0].play());
+      }
+      await idIs(page, 'Before reuse');
+      await page.evaluate(() => { window.originalPlayer = ytPlayer; });
+      await page.locator('#tag-remarks-input').fill('discard on acceptance');
+      const healthy = await openSourcePicker(page, 'session');
+      page.once('dialog', d => d.accept());
+      await healthy.setFiles(session(source, 'Original'));
+      await idIs(page, 'Original');
+      assert.ok(await page.evaluate(() => originalPlayer === ytPlayer));
+      assert.equal(await page.locator('#tag-remarks-input').inputValue(), '');
+      await page.locator('#tag-remarks-input').fill('unsaved original');
+      await page.evaluate(staged => {
+        window.originalRows = _timelineTags;
+        if (!staged) {
+          ytPlayer.getCurrentTime = () => clock.seconds;
+          ytPlayer.getPlayerState = () => clock.state;
+        }
+      }, staged);
+      const imported = {name:'resume.json', mimeType:'application/json', buffer:Buffer.from(JSON.stringify({
+        videoSource:'https://www.youtube.com/watch?v=M7lc1UVf-VE', vid:'IMPORTED', tags:[]
+      }))};
+      const scenarios = ['buffering before', 'buffering during', 'invalid time', 'decline', 'cancel', 'failure'];
+      if (staged) scenarios.unshift('snapshot rejected');
+      for (const scenario of scenarios) {
+        const picker = await openSourcePicker(page, 'session');
+        await page.evaluate(({scenario, staged}) => {
+          clock.state = scenario === 'buffering before' ? 3 : 2;
+          clock.seconds = 4;
+          window.prompts = 0;
+          window.confirm = () => {
+            prompts++;
+            if (scenario === 'buffering during') clock.state = 3;
+            if (scenario === 'invalid time') clock.seconds = clock.duration + 1;
+            if (scenario === 'snapshot rejected') window.rejectSnapshot = true;
+            if (scenario === 'cancel') {
+              if (staged) window.deferCheck = true;
+              else document.querySelector('#cancel-source').click();
+            }
+            if (scenario === 'failure') {
+              if (staged) clock.failure = 'The video is unavailable or private.';
+              else players[0].videoId = 'aqz-KE-bpKQ';
+            }
+            return scenario !== 'decline';
+          };
+          if (staged) window.callOffset = nativeCalls.length;
+        }, {scenario, staged});
+        await picker.setFiles(imported);
+        if (scenario === 'cancel' && staged) {
+          await page.waitForFunction(() => window.releaseSnapshot);
+          await page.locator('#cancel-source').click();
+          await page.evaluate(() => releaseSnapshot());
+        }
+        await page.waitForFunction(() => document.querySelector('#source-match[data-error]') ||
+          !document.body.classList.contains('source-selecting'));
+        assert.deepEqual(await page.evaluate(() => [currentVID, _timelineTags === originalRows,
+          _timelineTags.length, currentVideoSource, document.querySelector('#tag-remarks-input').value, prompts]),
+        ['Original', true, 1, source, 'unsaved original', scenario === 'buffering before' ? 0 : 1], scenario);
+        const pickerClosed = scenario === 'decline' || scenario === 'cancel';
+        if (staged && !pickerClosed) {
+          const calls = await page.evaluate(() => nativeCalls.slice(callOffset));
+          assert.ok(calls.length >= (scenario === 'buffering before' ? 1 : 2), scenario);
+          assert.ok(calls.every(c => c.cmd === 'youtube_snapshot' && c.session === 'original-native-session' && c.frame === null), scenario);
+        }
+        if (!pickerClosed) await page.locator('#cancel-source').click();
+        if (scenario !== 'failure') assert.ok(await page.evaluate(() => ytPlayer === originalPlayer));
+      }
+      assert.equal(await page.evaluate(staged => staged ? nativeCalls.filter(c => c.cmd === 'youtube_open').length : players.length, staged), 1);
+    });
+  });
+}
+
+for (const reuse of [false, true]) {
+  test('local decoder failure during confirmation preserves the session when ' + (reuse ? 'resuming the same file' : 'opening a replacement'), async () => {
+    await withWorkbench(false, async (page, url) => {
+      await page.goto(url);
+      await page.locator('#session-file-input').setInputFiles(session('old.webm', 'Original'));
+      await page.locator('#local-video-input').setInputFiles(await local('old.webm'));
+      await idIs(page, 'Original');
+      await page.locator('#tag-remarks-input').fill('local draft');
+      await page.evaluate(reuse => {
+        window.originalDecoder = document.querySelector('#video');
+        window.originalRows = _timelineTags;
+        let decoder = originalDecoder;
+        if (!reuse) originalDecoder.cloneNode = function(deep) {
+          return decoder = HTMLVideoElement.prototype.cloneNode.call(this, deep);
+        };
+        window.confirm = () => {
+          Object.defineProperty(decoder, 'readyState', {value:0});
+          return true;
+        };
+      }, reuse);
+      const picker = await openSourcePicker(page, reuse ? 'session' : 'local');
+      await picker.setFiles(reuse ? session('old.webm', 'IMPORTED') : await local('new.webm'));
+      await page.waitForFunction(() => document.querySelector('#source-match[data-error]') ||
+        document.querySelector('#local-media-error').textContent || !document.body.classList.contains('source-selecting'));
+      assert.deepEqual(await page.evaluate(() => [currentVID, currentVideoSource, _timelineTags === originalRows,
+        document.querySelector('#video') === originalDecoder, document.querySelector('#tag-remarks-input').value]),
+      ['Original', 'old.webm', true, true, 'local draft']);
+    });
   });
 }
 
@@ -196,14 +328,16 @@ test('native buffering and failure after confirmation preserve the original deco
       window.prompts = window.snapshots = window.closedCandidates = 0;
       window.confirm = () => {
         prompts++;
+        window.frameDuringConfirm = window.previewFrame;
         telemetry.failure = 'The video is unavailable or private.';
         return true;
       };
-      window.__TAURI__ = {core:{async invoke(cmd) {
+      window.__TAURI__ = {core:{async invoke(cmd, args) {
         if (cmd === 'youtube_open') return 'native-candidate';
         if (cmd === 'youtube_close') closedCandidates++;
         if (cmd === 'youtube_snapshot') {
           snapshots++;
+          window.previewFrame = args.frame;
           return {...telemetry, visible:true};
         }
       }}};
@@ -232,6 +366,7 @@ test('native buffering and failure after confirmation preserve the original deco
       !!originalDecoder.currentSrc,_timelineTags.length]), [1,2,true,true,1]);
     assert.equal(await page.locator('#vid-input').inputValue(), 'local-mode');
     assert.equal(await page.locator('#tag-remarks-input').inputValue(), 'original draft');
+    assert.equal(await page.evaluate(() => frameDuringConfirm), null);
   });
 });
 
@@ -372,5 +507,30 @@ test('the native hosted page emits clocks only for the actual video and ends on 
     assert.equal(await page.evaluate(() => messages.at(-1).state), 3);
     await page.evaluate(() => { provider.id = 'aqz-KE-bpKQ'; provider.events.onStateChange(); });
     assert.deepEqual(await page.evaluate(() => [messages.at(-1).type, messages.at(-1).code, provider.destroyed]), ['error',1001,true]);
+  });
+});
+
+test('the candidate stays paused through replacement confirmation and is destroyed on decline', async () => {
+  await withWorkbench(false, async (page, url) => {
+    await installWebPlayer(page);
+    await page.goto(url);
+    await page.locator('#local-video-input').setInputFiles(fixture);
+    await idIs(page, 'local-mode');
+    await page.locator('#tag-remarks-input').fill('keep this draft');
+    await page.evaluate(() => {
+      window.confirm = () => {
+        window.statesDuringConfirm = [players[0].state];
+        players[0].play(); // The provider can deliver a late PLAYING callback.
+        statesDuringConfirm.push(players[0].state);
+        return false;
+      };
+      VideoTagger.core.openSource('youtube');
+    });
+    await page.locator('#youtube-url').fill('https://youtu.be/M7lc1UVf-VE');
+    await page.locator('#load-youtube-btn').click();
+    await page.evaluate(() => players[0].play());
+    assert.deepEqual(await page.evaluate(() => statesDuringConfirm), [2,2]);
+    assert.equal(await page.evaluate(() => players[0].destroyed), true);
+    assert.equal(await page.locator('#tag-remarks-input').inputValue(), 'keep this draft');
   });
 });

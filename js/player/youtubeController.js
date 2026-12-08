@@ -36,6 +36,7 @@
       let candidate;
       let active = false;
       let ready = false;
+      let holdingPreview = false;
       let poll;
       let destroyPlayer;
       let disposed = false;
@@ -82,11 +83,25 @@
         return isCurrentRecording() && playableYouTubeClock(candidate.getCurrentTime(),
           candidate.getDuration(), candidate.getPlayerState());
       }
-      function recheck() {
+      async function recheck({reuse, pausePreview}) {
+        if (reuse && window.ytPlayer !== candidate) throw failure || new Error(errorKey);
+        if (pausePreview && playable()) {
+          holdingPreview = true;
+          if (candidate.getPlayerState() === 1) {
+            candidate.pauseVideo();
+            // Keep the preview on screen until the iframe acknowledges the pause.
+            const until = performance.now() + 2000;
+            while (!disposed && [1, 3].includes(candidate.getPlayerState())) {
+              if (performance.now() >= until) throw new Error(errorKey);
+              await new Promise(resolve => setTimeout(resolve, 50));
+            }
+          }
+        }
         if (!playable()) throw failure || new Error(errorKey);
       }
       function activate() {
         signal.removeEventListener('abort', abort);
+        holdingPreview = false;
         active = true;
         slot.classList.remove('source-preview-slot');
         window.ytPlayer = candidate;
@@ -104,7 +119,7 @@
       }
       function checkPlayback(event) {
         if (!ready || disposed) return;
-        const hidden = document.hidden || (active && document.body.classList.contains('source-selecting'));
+        const hidden = holdingPreview || document.hidden || (active && document.body.classList.contains('source-selecting'));
         if (hidden && ([1, 3].includes(event?.data) || [1, 3].includes(candidate.getPlayerState()))) {
           candidate.pauseVideo();
         }

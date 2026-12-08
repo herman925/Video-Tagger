@@ -44,6 +44,11 @@
     if (close) void invoke('youtube_close', { session: s.session }).catch(() => {});
   }
 
+  function reportNativeFailure(s, failure) {
+    // A terminal snapshot has already closed the native child.
+    finish(s, '{failure} Open another recording to continue.', false, () => ({failure:ui.message(failure)}));
+  }
+
   const frame = () => byId('desktop-youtube-frame');
   const overlay = '.command-panel:not([hidden]), .modal:not([hidden]), dialog[open], [popover]:popover-open, #timeline-context-menu';
   const frameObserver = new ResizeObserver(() => refreshGeometry());
@@ -99,7 +104,7 @@
       const result = await invoke('youtube_snapshot', { session: s.session, frame: rect });
       if (active !== s) return;
       if (result.failure) {
-        finish(s, '{failure} Open another recording to continue.', false, () => ({ failure: ui.message(result.failure) }));
+        reportNativeFailure(s, result.failure);
         return;
       }
       s.visible = result.visible;
@@ -182,26 +187,35 @@
     const preview = byId('desktop-youtube-preview');
     preview.scrollIntoView({block:'nearest'});
     const s = {session, video, language, seconds:0, duration:0, state:-1, ended:false, counter:0, visible:false, events:new AbortController()};
-    async function readPreview() {
+    async function readClock(bounds, reuse = false) {
       let result;
+      const unavailable = 'YouTube could not play this video here.';
+      if (reuse && active !== s) throw new Error(unavailable);
       try {
-        result = await invoke('youtube_snapshot', {session, frame:currentFrame(preview)});
+        result = await invoke('youtube_snapshot', {session, frame:bounds});
       } catch { throw new Error('The YouTube player could not open.'); }
       signal.throwIfAborted();
-      if (result.failure) throw new Error(result.failure);
+      if (reuse && active !== s) throw new Error(unavailable);
+      if (!result) throw new Error(unavailable);
+      if (result.failure) {
+        if (reuse) reportNativeFailure(s, result.failure);
+        throw new Error(result.failure);
+      }
       // The hosted player checks the actual video URL before emitting a clock,
       // and the native relay binds that clock to this video and session.
       if (!playableYouTubeClock(result.seconds, result.duration, result.state)) return false;
-      Object.assign(s, {seconds:result.seconds, duration:result.duration, state:result.state});
+      if (!reuse) Object.assign(s, {seconds:result.seconds, duration:result.duration, state:result.state});
       return true;
     }
-    while (!await readPreview()) {
+    while (!await readClock(currentFrame(preview))) {
       ui.setText(byId('desktop-youtube-open-status'), 'Play the video to finish opening the recording.');
       await new Promise(resolve => setTimeout(resolve, 120));
       signal.throwIfAborted();
     }
-    async function recheck() {
-      if (!await readPreview()) throw new Error('YouTube could not play this video here.');
+    async function recheck({reuse, pausePreview}) {
+      // A null lease keeps the hidden recording muted on both sides of the dialog.
+      const bounds = reuse || pausePreview ? null : currentFrame(preview);
+      if (!await readClock(bounds, reuse)) throw new Error('YouTube could not play this video here.');
     }
     function activate() {
       signal.removeEventListener('abort', close);

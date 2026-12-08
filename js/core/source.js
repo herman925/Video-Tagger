@@ -90,26 +90,24 @@ function initSourceOpener() {
     resumePlayback = null;
     returnFocus = null;
   }
-  async function commit(kind, name, activate, recheck) {
+  async function commit({kind, name, activate, recheck}) {
     const signal = request.signal;
-    if (recheck) {
-      await recheck();
-      signal.throwIfAborted();
-    }
-    if (active && (hasUnsavedChanges || window.hasIntervalDraft?.())) {
+    const needsConfirmation = active && (hasUnsavedChanges || window.hasIntervalDraft?.());
+    const check = {reuse: !activate, pausePreview: Boolean(activate && needsConfirmation)};
+    await recheck(check);
+    signal.throwIfAborted();
+    if (needsConfirmation) {
       const confirmed = window.confirm(ui.message('Replace this session and discard unsaved changes and the interval draft?'));
       signal.throwIfAborted();
       if (!confirmed) { leave(); return; }
       // A native confirmation can run a nested event loop while the provider fails.
-      if (recheck) {
-        await recheck();
-        signal.throwIfAborted();
-      }
+      await recheck(check);
+      signal.throwIfAborted();
     }
     if (activate) {
       player.releaseSource();
-      active = {kind, name};
       activate();
+      active = {kind, name, recheck};
     }
     window.currentVideoSource = pendingSession?.source || active.name;
     document.dispatchEvent(new CustomEvent('video-tagger:session-cleared', {detail:{reason:'source-ready'}}));
@@ -174,8 +172,8 @@ function initSourceOpener() {
     document.body.classList.add('source-preview');
     ui.setText(youtubeStatus, 'Opening YouTube…');
     try {
-      const {activate, recheck} = await player.prepareYouTube(video, signal);
-      if (!signal.aborted) await commit('youtube', name, activate, recheck);
+      const prepared = await player.prepareYouTube(video, signal);
+      if (!signal.aborted) await commit({kind:'youtube', name, ...prepared});
     } catch (err) {
       if (signal.aborted) return;
       stopRequest();
@@ -198,8 +196,8 @@ function initSourceOpener() {
       return;
     }
     try {
-      const activate = await player.prepareLocal(file, signal);
-      if (!signal.aborted) await commit('local', file.name, activate);
+      const prepared = await player.prepareLocal(file, signal);
+      if (!signal.aborted) await commit({kind:'local', name:file.name, ...prepared});
     } catch (err) {
       if (signal.aborted) return;
       stopRequest();
@@ -209,9 +207,8 @@ function initSourceOpener() {
   });
   function matchesActiveSource(source, videoId) {
     if (!source || !active) return false;
-    if (active.kind === 'local') return !videoId && basename(source) === active.name && !byId('video').error;
-    return videoId === parseYouTubeLink(active.name) &&
-      recordingClockAvailable() && window.ytPlayer?.getDuration() > 0;
+    if (active.kind === 'local') return !videoId && basename(source) === active.name;
+    return videoId === parseYouTubeLink(active.name);
   }
   json.addEventListener('change', async () => {
     const file = json.files[0];
@@ -227,9 +224,7 @@ function initSourceOpener() {
       if (!id && /^https?:\/\//i.test(data.source)) throw new Error('Invalid YouTube URL.');
       pendingSession = data;
       if (matchesActiveSource(data.source, id)) {
-        await commit(active.kind, active.name, null, active.kind === 'youtube' ? () => {
-          if (!matchesActiveSource(data.source, id)) throw new Error('YouTube could not play this video here.');
-        } : null);
+        await commit(active);
       } else if (id) {
         // Old web sessions can contain http links. Reconnect to the official HTTPS URL.
         url.value = 'https://www.youtube.com/watch?v=' + id;
