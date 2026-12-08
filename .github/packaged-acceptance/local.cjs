@@ -20,10 +20,18 @@ async function seek(p, time) {
   }, time);
 }
 
-async function nativeOpen({ page, native }) {
-  await Promise.all([native('file', mp4), page.locator('#local-video-input').click()]);
-  await ready(page);
-  assert.equal(await page.locator('video').evaluate(v => v.videoWidth), hasSharedClip ? 320 : 160);
+async function nativeOpen({ native }) {
+  // The uninstrumented package can still prove its real Open path when the
+  // guest has an accessible desktop but the WebView debug connection fails.
+  const opening = native('open-local');
+  const chosen = native('file', mp4);
+  await Promise.all([opening, chosen]);
+  report('Native Open file chooser', 'Executed', 'Selected synthetic MP4 through the app-owned dialog');
+  const state = await until(async () => {
+    const result = await native('read-media');
+    return result.includes('source=True') && result.includes('markingEnabled=True') && result;
+  });
+  return 'Windows accessibility tree confirmed ' + state;
 }
 
 async function picker(app, button, target, save = false) {

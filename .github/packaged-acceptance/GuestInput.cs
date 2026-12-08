@@ -69,6 +69,26 @@ class GuestInput {
         throw new TimeoutException();
     }
 
+    static void OpenLocalMedia(IntPtr main) {
+        var root = AutomationElement.FromHandle(main);
+        var buttons = new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button);
+        for (int i = 0; i < 40; i++) {
+            foreach (AutomationElement button in root.FindAll(TreeScope.Descendants, buttons)) {
+                string name = button.Current.Name;
+                if (!button.Current.IsEnabled || button.Current.IsOffscreen ||
+                    !(button.Current.AutomationId == "local-video-input" || name == "Open local media" ||
+                      name.StartsWith("Choose File", StringComparison.OrdinalIgnoreCase) ||
+                      name.StartsWith("Choose a file", StringComparison.OrdinalIgnoreCase))) continue;
+                object action;
+                if (!button.TryGetCurrentPattern(InvokePattern.Pattern, out action)) continue;
+                ((InvokePattern)action).Invoke();
+                return;
+            }
+            Thread.Sleep(150);
+        }
+        throw new TimeoutException();
+    }
+
     [STAThread]
     static int Main(string[] args) {
         try {
@@ -97,6 +117,17 @@ class GuestInput {
                     if (desktop != IntPtr.Zero) CloseDesktop(desktop);
                     break;
                 case "file": FileDialog(main, args[2]); break;
+                case "open-local": OpenLocalMedia(main); break;
+                case "read-media":
+                    var appRoot = AutomationElement.FromHandle(main);
+                    bool namedSource = appRoot.FindFirst(TreeScope.Descendants,
+                        new PropertyCondition(AutomationElement.NameProperty, "fixture.mp4")) != null;
+                    var startButton = appRoot.FindFirst(TreeScope.Descendants, new AndCondition(
+                        new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button),
+                        new PropertyCondition(AutomationElement.NameProperty, "Mark Start")));
+                    Console.WriteLine("source={0} markingEnabled={1}", namedSource,
+                        startButton != null && startButton.Current.IsEnabled && !startButton.Current.IsOffscreen);
+                    break;
                 case "resize":
                     Rect window, client;
                     Require(GetWindowRect(main, out window));

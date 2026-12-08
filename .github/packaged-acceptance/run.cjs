@@ -15,7 +15,7 @@ const { youtube } = require('./youtube.cjs');
 
 (async () => {
   report('Physical devices', 'Unavailable', 'Guest OS input is synthesized. Hardware keyboard, display and speaker output require an observer.');
-  await scenario('Native Open dialog selects the MP4', nativeOpen);
+  await scenario('Native Open dialog selects the MP4', nativeOpen, { nativeOnly: true });
   await scenario('Local MP4 and focus checks', local);
   await scenario('Tag, layout and spreadsheet checks', exportsAndLayout);
   await scenario('JSON save and native reopen restore ID, times and remarks', session);
