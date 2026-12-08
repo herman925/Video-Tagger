@@ -103,6 +103,16 @@ async fn choose_csv_folder(window: WebviewWindow, locale: Option<interface_langu
     }).await
 }
 
+fn spreadsheet_error(format: &str, folder: &Path, error: csv_file::WriteError) -> String {
+    match error {
+        csv_file::WriteError::DestinationUnavailable => "spreadsheet_destination_unavailable".into(),
+        csv_file::WriteError::Unconfirmed(error) => format!(
+            "Could not confirm the {format} save in {}: {error}. Check for the file before retrying. Reconnect the drive, check write access and free space, or choose a different folder.",
+            folder.display()
+        ),
+    }
+}
+
 #[tauri::command]
 async fn export_csv(state: State<'_, Destinations>, stem: String, text: String) -> Result<PathBuf, String> {
     if !text.starts_with('\u{feff}') || text.len() > MAX_SPREADSHEET_BYTES {
@@ -114,9 +124,8 @@ async fn export_csv(state: State<'_, Destinations>, stem: String, text: String) 
         let custom = custom_folder(&prefs)?;
         let is_default = custom.is_none();
         let folder = custom.unwrap_or(default);
-        csv_file::write_csv(&folder, is_default, &stem, &text).map_err(|e| {
-            format!("Could not confirm the CSV save in {}: {e}. Check for the file before retrying. Reconnect the drive, check write access and free space, or choose a different folder.", folder.display())
-        })
+        csv_file::write_csv(&folder, is_default, &stem, &text)
+            .map_err(|error| spreadsheet_error("CSV", &folder, error))
     }).await
 }
 
@@ -156,9 +165,8 @@ async fn export_xlsx(window: WebviewWindow, state: State<'_, Destinations>, requ
         let custom = custom_folder(&prefs)?;
         let is_default = custom.is_none();
         let folder = custom.unwrap_or(default);
-        csv_file::write_xlsx(&folder, is_default, &stem, &bytes).map_err(|e| {
-            format!("Could not confirm the Excel save in {}: {e}. Check for the file before retrying. Reconnect the drive, check write access and free space, or choose a different folder.", folder.display())
-        })
+        csv_file::write_xlsx(&folder, is_default, &stem, &bytes)
+            .map_err(|error| spreadsheet_error("Excel", &folder, error))
     }).await
 }
 
