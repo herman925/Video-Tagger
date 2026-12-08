@@ -67,6 +67,14 @@ async function checkDesktop(page, origin) {
       const frame = geometry.at(-1);
       return frame && frame.left === left && frame.top === top && frame.right === right && frame.bottom === bottom;
     }, rects.frame, {timeout:4500});
+    const frame = await page.evaluate(() => geometry.at(-1));
+    // The native child stays inside the reserved frame on every edge, so
+    // fractional offsets can leave fewer usable pixels than the CSS height.
+    for (const scale of [1, 1.25, 1.5, 1.75, 2]) {
+      const heightInPixels = Math.floor(frame.bottom * scale) - Math.ceil(frame.top * scale);
+      assert.ok(heightInPixels >= Math.ceil(300 * scale),
+        `The ${width}x${height} frame can host a 300-DIP native child at ${scale * 100}% scale (got ${heightInPixels}px)`);
+    }
     return rects;
   };
   await layout(1240,880);
