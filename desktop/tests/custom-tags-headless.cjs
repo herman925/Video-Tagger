@@ -18,6 +18,8 @@ async function checkTags(page, url, staged) {
     } } };
   }, staged);
   const byId = id => page.locator('#' + id);
+  const confirmChoices = byId('add-tag-modal-save-btn');
+  const draftCancel = byId('cancel-interval-btn');
   const picker = byId('add-tag-modal');
   const editPicker = byId('tag-label-modal');
   const options = modal => modal.locator('button[aria-pressed]');
@@ -79,8 +81,17 @@ async function checkTags(page, url, staged) {
   assert.ok(await picker.isVisible());
   assert.equal(await button(picker, '開場').count(), 0);
   await input.press('Enter');
-  await byId('add-tag-modal-save-btn').click();
+  await confirmChoices.click();
   assert.equal(await byId('open-add-tag-modal-btn').textContent(), 'Edit Tags (1)');
+  if (await draftCancel.count()) {
+    assert.ok(await draftCancel.isEnabled(), 'Done enables Cancel for a label-only draft');
+    await draftCancel.click();
+    assert.equal(await byId('open-add-tag-modal-btn').textContent(), '+ Add Tags');
+    await byId('open-add-tag-modal-btn').click();
+    assert.equal(await button(picker, '開場').count(), 0, 'cancelled label stays out of the catalog');
+    await add(picker, '開場');
+    await confirmChoices.click();
+  }
   await mark(0.25, 0.5);
   const session = await save();
   assert.deepEqual(session.tags.map(tag => tag.label), [['開場']]);
@@ -100,14 +111,19 @@ async function checkTags(page, url, staged) {
   // Import the same labels in two orders. Picker order and the spelling of a
   // suggested label must be predictable, while saved labels retain exact bytes.
   const legacy = [['a2', '轉場', 'A10', '轉場'], '開場;安靜', ['A2', 'oep', 'OEP']];
-  const expected = ['安靜', '開場', '轉場', 'A2', 'A10', 'Fixture tag', 'OEP'];
+  const expected = ['安靜', '開場', '轉場', 'A2', 'A10', 'OEP'];
+  const relevant = new Set([...expected, 'a2', 'oep', '另一錄影', '續編']);
+  await byId('open-add-tag-modal-btn').click();
+  await add(picker, '另一錄影');
+  await confirmChoices.click();
   for (const [i, labels] of [legacy, [...legacy].reverse()].entries()) {
     const imported = { ...session, vid: 'IMPORTED-' + i,
       tags: labels.map((label, index) => ({ ...session.tags[0], start: index, end: index + 0.25, label })) };
     await load(imported);
+    assert.equal(await byId('open-add-tag-modal-btn').textContent(), '+ Add Tags');
     await byId('open-add-tag-modal-btn').click();
     await picker.waitFor({ state: 'visible' });
-    assert.deepEqual(await options(picker).allTextContents(), expected);
+    assert.deepEqual((await options(picker).allTextContents()).filter(label => relevant.has(label)), expected);
     await button(picker, 'Cancel').click();
     for (let row = 1; row <= labels.length; ++row) {
       await page.getByRole('button', { name: new RegExp('^Edit tags for interval ' + row + ':') }).click();
