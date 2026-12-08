@@ -23,9 +23,13 @@ async function seek(p, time) {
 async function nativeOpen({ native }) {
   // The uninstrumented package can still prove its real Open path when the
   // guest has an accessible desktop but the WebView debug connection fails.
-  const opening = native('open-local');
-  const chosen = native('file', mp4);
-  await Promise.all([opening, chosen]);
+  const [open, choose] = await Promise.allSettled([native('open-local'), native('file', mp4)]);
+  if (open.status !== 'fulfilled' || choose.status !== 'fulfilled') {
+    const reason = (choose.reason?.stdout || '').match(/ownedDialog=(True|False) pathField=(True|False)/)?.[0] || 'no selection evidence';
+    const tree = await native('window').catch(() => 'window unavailable');
+    report('Native file picker attempt', 'Observed', `activated=${open.status === 'fulfilled'} selected=${choose.status === 'fulfilled'} ${reason}. ${tree}`);
+    throw new Error('Native picker did not complete');
+  }
   report('Native Open file chooser', 'Executed', 'Selected synthetic MP4 through the app-owned dialog');
   const state = await until(async () => {
     const result = await native('read-media');

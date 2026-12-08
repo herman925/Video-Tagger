@@ -9,7 +9,7 @@ if (process.platform !== 'win32' || process.env.GITHUB_ACTIONS !== 'true' ||
 }
 const fs = require('node:fs');
 const path = require('node:path');
-const { checks, report, scenario, hasFailures } = require('./runtime.cjs');
+const { checks, delay, report, scenario, hasFailures } = require('./runtime.cjs');
 const { local, nativeOpen, exportsAndLayout, session, modeRetention } = require('./local.cjs');
 const { youtube } = require('./youtube.cjs');
 
@@ -24,6 +24,15 @@ const { youtube } = require('./youtube.cjs');
     await scenario('#15 paused and playing mode changes with pending edits', app => modeRetention(app, modes));
   } else report('#15 retention check', 'Unavailable', 'Scenario absent on this checkout');
   await scenario('Live YouTube attempt', youtube, { livePlayer: true });
+  if (!checks.has('YouTube public entry')) {
+    await scenario('Native YouTube entry without debugging', async ({native}) => {
+      await native('open-youtube');
+      report('YouTube public entry', 'Attempted', 'Guest keyboard submitted the official sample through the packaged form');
+      await delay(8000);
+      const state = await native('youtube-status');
+      report('Genuine inline playback', 'Attempted / unavailable', state + '. An advancing clock was not verified.');
+    }, { nativeOnly: true });
+  }
   for (const name of ['Guest desktop', 'WebView2', 'Genuine inline playback', '#16 workbench I/O',
     '#16 clicked child I/O', '#16 player K, Space and Right', '#16 keyboard return to marking controls',
     '#16 pointer marking beside player']) {

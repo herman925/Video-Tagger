@@ -3,6 +3,7 @@ const { promisify } = require('node:util');
 const fs = require('node:fs');
 const path = require('node:path');
 const net = require('node:net');
+const http = require('node:http');
 const delay = require('node:timers/promises').setTimeout;
 const { chromium } = require('playwright-core');
 
@@ -80,13 +81,27 @@ async function open(livePlayer, nativeOnly) {
         return u.origin === 'http://tauri.localhost' && ['/', '/index.html'].includes(u.pathname);
       } catch { return false; }
     };
-    let reachable = false, targetCount = 0, blank = false, errorDoc = false;
+    let reachable = false, targetCount = 0, blank = false, errorDoc = false, transport = 'unknown';
     const discover = async () => {
       if (app.exitCode !== null) throw new Error();
-      const response = await fetch(endpoint + '/json/list', { signal: AbortSignal.timeout(1000) }).catch(() => null);
-      if (!response?.ok) return false;
+      // Connect directly to this app's guest loopback port; keep proxy and fetch
+      // settings from the runner's Node installation out of local discovery.
+      const targets = await new Promise(resolve => {
+        const req = http.get(endpoint + '/json/list', {agent: false, signal: AbortSignal.timeout(1000)}, res => {
+          transport = 'HTTP ' + res.statusCode;
+          let body = '';
+          res.setEncoding('utf8');
+          res.on('data', chunk => { if (body.length < 262144) body += chunk; });
+          res.once('error', () => resolve(null));
+          res.once('end', () => {
+            try { resolve(res.statusCode === 200 ? JSON.parse(body) : null); }
+            catch { resolve(null); }
+          });
+        });
+        req.once('error', err => { transport = /^[A-Z_]+$/.test(err.code) ? err.code : 'socket error'; resolve(null); });
+      });
+      if (!Array.isArray(targets)) return false;
       reachable = true;
-      const targets = await response.json();
       targetCount = targets.length;
       blank = targets.some(t => t.url === 'about:blank');
       errorDoc = targets.some(t => /^chrome-error:|^edge-error:/.test(t.url));
@@ -94,8 +109,8 @@ async function open(livePlayer, nativeOnly) {
     };
     try { await until(discover, 20000); }
     catch (e) {
-      const window = await native('window').catch(() => 'main window unavailable');
-      report('WebView2 startup', 'Observed', `loopback responded=${reachable} target count=${targetCount} blank=${blank} error page=${errorDoc}. ${window}`);
+      const window = await native('window', port).catch(() => 'main window unavailable');
+      report('WebView2 startup', 'Observed', `transport=${transport} target list=${reachable} count=${targetCount} blank=${blank} error page=${errorDoc}. ${window}`);
       throw e;
     }
     const browser = await chromium.connectOverCDP(endpoint, { timeout: 8000, noDefaults: true });

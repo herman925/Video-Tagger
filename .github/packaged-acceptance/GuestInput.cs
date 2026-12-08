@@ -2,6 +2,7 @@
 using System;
 using System.Diagnostics;
 using System.Drawing;
+using System.Management;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Automation;
@@ -44,9 +45,11 @@ class GuestInput {
     // are sent to a guessed foreground window, and no file preference is seeded.
     static void FileDialog(IntPtr main, string file) {
         var filter = new PropertyCondition(AutomationElement.ClassNameProperty, "#32770");
+        bool ownedDialog = false, fileField = false;
         for (int i = 0; i < 40; i++) {
             foreach (AutomationElement win in AutomationElement.RootElement.FindAll(TreeScope.Children, filter)) {
                 if (!Belongs(main, new IntPtr(win.Current.NativeWindowHandle))) continue;
+                ownedDialog = true;
                 var filename = win.FindFirst(TreeScope.Descendants, new OrCondition(
                     new PropertyCondition(AutomationElement.AutomationIdProperty, "1148"),
                     new PropertyCondition(AutomationElement.AutomationIdProperty, "1152"),
@@ -59,29 +62,43 @@ class GuestInput {
                 if (edit == null) edit = win.FindFirst(TreeScope.Descendants, new AndCondition(
                     new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit),
                     new PropertyCondition(AutomationElement.NameProperty, "File name:")));
-                if (edit == null) continue;
-                ((ValuePattern)edit.GetCurrentPattern(ValuePattern.Pattern)).SetValue(file);
+                object value;
+                var field = edit ?? filename;
+                if (field == null || !field.TryGetCurrentPattern(ValuePattern.Pattern, out value)) continue;
+                fileField = true;
+                ((ValuePattern)value).SetValue(file);
                 ((InvokePattern)ok.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
                 return;
             }
             Thread.Sleep(150);
         }
+        Console.WriteLine("ownedDialog={0} pathField={1}", ownedDialog, fileField);
         throw new TimeoutException();
     }
 
     static void OpenLocalMedia(IntPtr main) {
         var root = AutomationElement.FromHandle(main);
-        var buttons = new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button);
         for (int i = 0; i < 40; i++) {
-            foreach (AutomationElement button in root.FindAll(TreeScope.Descendants, buttons)) {
+            foreach (AutomationElement button in root.FindAll(TreeScope.Descendants, Condition.TrueCondition)) {
                 string name = button.Current.Name;
-                if (!button.Current.IsEnabled || button.Current.IsOffscreen ||
+                if (!button.Current.IsEnabled ||
                     !(button.Current.AutomationId == "local-video-input" || name == "Open local media" ||
                       name.StartsWith("Choose File", StringComparison.OrdinalIgnoreCase) ||
                       name.StartsWith("Choose a file", StringComparison.OrdinalIgnoreCase))) continue;
                 object action;
-                if (!button.TryGetCurrentPattern(InvokePattern.Pattern, out action)) continue;
-                ((InvokePattern)action).Invoke();
+                if (button.TryGetCurrentPattern(InvokePattern.Pattern, out action)) {
+                    ((InvokePattern)action).Invoke();
+                    return;
+                }
+                // Chromium may expose the HTML label or compound file control
+                // without InvokePattern. Activate its real, verified screen point.
+                System.Windows.Point target;
+                if (!button.TryGetClickablePoint(out target)) continue;
+                var point = new Point((int)target.X, (int)target.Y);
+                Foreground(main);
+                Require(Belongs(main, WindowFromPoint(point)) && SetCursorPos(point.X, point.Y));
+                mouse_event(2, 0, 0, 0, UIntPtr.Zero);
+                mouse_event(4, 0, 0, 0, UIntPtr.Zero);
                 return;
             }
             Thread.Sleep(150);
@@ -106,7 +123,27 @@ class GuestInput {
                     bool workbench = root.Current.Name == "Video Tagger";
                     bool dialog = root.Current.ClassName == "#32770";
                     bool document = root.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Document)) != null;
-                    Console.WriteLine("workbenchTitle={0} nativeDialog={1} accessibleDocument={2}", workbench, dialog, document);
+                    var content = root.FindAll(TreeScope.Descendants, Condition.TrueCondition);
+                    int controls = 0;
+                    bool landing = false, mediaInput = false, networkError = false, youtubeInput = false;
+                    foreach (AutomationElement el in content) {
+                        var n = el.Current.Name ?? "";
+                        var id = el.Current.AutomationId;
+                        if (el.Current.ControlType == ControlType.Button) controls++;
+                        landing |= n.StartsWith("Open a local video or audio file") || n == "Open local media";
+                        mediaInput |= id == "local-video-input" || n.StartsWith("Choose File", StringComparison.OrdinalIgnoreCase);
+                        youtubeInput |= id == "desktop-youtube-url" || n == "YouTube link";
+                        networkError |= n.Contains("ERR_") || n.Contains("reach this page") || n.Contains("page isn’t working");
+                    }
+                    int children = 0; bool portArg = false;
+                    using (var query = new ManagementObjectSearcher("SELECT CommandLine FROM Win32_Process WHERE Name='msedgewebview2.exe' AND ParentProcessId=" + proc.Id)) {
+                        foreach (ManagementObject child in query.Get()) {
+                            children++;
+                            portArg |= args.Length >= 3 && Convert.ToString(child["CommandLine"]).Contains("--remote-debugging-port=" + args[2]);
+                        }
+                    }
+                    Console.WriteLine("workbenchTitle={0} nativeDialog={1} document={2} elements={3} buttons={4} landing={5} fileInput={6} youtubeInput={7} errorContent={8} directWebViewProcesses={9} debugArgument={10}",
+                        workbench, dialog, document, content.Count, controls, landing, mediaInput, youtubeInput, networkError, children, portArg);
                     break;
                 case "session":
                     var desktop = OpenInputDesktop(0, false, 1);
@@ -118,6 +155,38 @@ class GuestInput {
                     break;
                 case "file": FileDialog(main, args[2]); break;
                 case "open-local": OpenLocalMedia(main); break;
+                case "open-youtube":
+                    var top = AutomationElement.FromHandle(main);
+                    AutomationElement url = null;
+                    for (int i = 0; i < 30 && url == null; i++) {
+                        url = top.FindFirst(TreeScope.Descendants, new AndCondition(
+                            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit),
+                            new OrCondition(new PropertyCondition(AutomationElement.AutomationIdProperty, "desktop-youtube-url"),
+                                new PropertyCondition(AutomationElement.NameProperty, "YouTube link"))));
+                        if (url == null) Thread.Sleep(150);
+                    }
+                    Require(url != null);
+                    Foreground(main);
+                    url.SetFocus();
+                    Require(GetForegroundWindow() == main && url.Current.HasKeyboardFocus);
+                    SendKeys.SendWait("https://www.youtube.com/watch?v=M7lc1UVf-VE");
+                    Require(GetForegroundWindow() == main && url.Current.HasKeyboardFocus);
+                    SendKeys.SendWait("{ENTER}");
+                    break;
+                case "youtube-status":
+                    var localRoot = AutomationElement.FromHandle(main);
+                    var status = localRoot.FindFirst(TreeScope.Descendants, new OrCondition(
+                        new PropertyCondition(AutomationElement.AutomationIdProperty, "desktop-youtube-status"),
+                        new PropertyCondition(AutomationElement.AutomationIdProperty, "desktop-youtube-open-status")));
+                    string message = status == null ? "" : status.Current.Name;
+                    if (status != null) foreach (AutomationElement s in status.FindAll(TreeScope.Descendants, Condition.TrueCondition)) message += " " + s.Current.Name;
+                    string reason = "local status unavailable";
+                    if (message.Contains("identity")) reason = "identity rejected";
+                    else if (message.Contains("connection") || message.Contains("did not load")) reason = "hosted player or provider unavailable";
+                    else if (message.Contains("embedded") || message.Contains("private")) reason = "embedding or viewing restricted";
+                    else if (message.Contains("Play or pause")) reason = "workbench requested the inline player";
+                    Console.WriteLine(reason);
+                    break;
                 case "read-media":
                     var appRoot = AutomationElement.FromHandle(main);
                     bool namedSource = appRoot.FindFirst(TreeScope.Descendants,
