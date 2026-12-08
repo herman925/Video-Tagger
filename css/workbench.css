@@ -138,7 +138,7 @@ html:has(.split-bench.player-active) { scroll-padding-top: 0; }
 
 .bench-capture .mark-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 9px 0 0; }
 .bench-capture .mark-buttons button { justify-content: space-between; width: 100%; min-width: 0; }
-.bench-capture .mark-buttons button::after { content: attr(aria-keyshortcuts) / ''; font: .75rem var(--bench-mono); color: inherit; border: 1px solid currentColor; border-radius: 3px; padding: 0 4px; }
+.bench-capture .mark-buttons button[aria-keyshortcuts]::after { content: attr(aria-keyshortcuts) / ''; font: .75rem var(--bench-mono); color: inherit; border: 1px solid currentColor; border-radius: 3px; padding: 0 4px; }
 #bench-mark-status[data-pending] { background: var(--bench-warn-bg); color: var(--bench-warn); padding: 5px 7px; border-radius: 4px; }
 .bench-capture .compact-controls-row { --compact-control-height: 44px; display: grid; align-items: stretch; grid-template-columns: minmax(5rem, .65fr) minmax(0, 1.35fr); gap: 8px 12px; margin: 12px 0 8px; padding-top: 11px; border-top: 1px solid var(--bench-line); }
 .bench-capture .compact-field { min-width: 0; }
@@ -232,13 +232,14 @@ html:has(.split-bench.player-active) { scroll-padding-top: 0; }
   .bench-capture {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-    grid-template-areas: "heading marks" "remark remark" "status status" "fields fields";
+    grid-template-areas: "heading marks" "remark remark" "status status" "fields fields" "actions actions";
     align-items: center;
     gap: 4px;
     padding: 4px 8px;
   }
   .bench-capture h2 { grid-area: heading; }
   .bench-capture .mark-buttons { grid-area: marks; gap: 4px; margin: 0; }
+  .bench-capture .bench-draft-actions { grid-area: actions; }
   .bench-capture #bench-mark-status { grid-area: status; }
   .bench-capture .control-section {
     grid-area: remark;

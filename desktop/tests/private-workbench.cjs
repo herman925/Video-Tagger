@@ -23,7 +23,7 @@ async function withWorkbench(staged, run, { channel } = {}) {
     await context.route('**/*', async route => {
       const url = route.request().url();
       if (route.request().method() === 'GET') {
-        if (url === origin + '/data/preset_tags.txt') return route.fulfill({ contentType: 'text/plain', body: 'OEP\nFixture tag' });
+        if (url === origin + '/data/preset_tags.txt') return route.fulfill({ contentType: 'text/plain', body: 'OEP\nCCE\nFixture tag' });
         if (files.has(url)) return route.fulfill({ path: files.get(url) });
       }
       await route.abort();

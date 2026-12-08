@@ -10,6 +10,7 @@ async function checkShortcuts(page) {
   const rows = page.locator('#tag-list-body tr');
   const playing = () => page.locator('video').evaluate(video => !video.paused);
   const press = key => page.keyboard.press(key);
+  const add = page.getByRole('button', { name: 'Add Interval', exact: true });
 
   await start.click();
   await press('Space');
@@ -19,16 +20,19 @@ async function checkShortcuts(page) {
   await press('Space');
   assert.ok(!await playing());
   await end.click();
-  assert.equal(await rows.count(), 1);
   await press('Space');
-  assert.ok(await start.isEnabled(), 'Space after clicking Mark End must leave Mark Start available');
   assert.ok(await playing());
+  assert.ok(await add.isEnabled());
+  assert.equal(await rows.count(), 0, 'Space after clicking Mark End plays without adding the draft');
   await press('Space');
   assert.ok(!await playing());
+  await add.click();
+  assert.equal(await rows.count(), 1);
   // A held key must not act again even if the other marker becomes available.
   await page.keyboard.down('i');
   await page.keyboard.down('o');
-  assert.equal(await rows.count(), 2);
+  assert.equal(await rows.count(), 1);
+  await add.click();
   await page.keyboard.down('i');
   await page.keyboard.down('o');
   await page.keyboard.up('o');
@@ -49,7 +53,10 @@ async function checkShortcuts(page) {
   await press('i');
   assert.ok(await end.isEnabled());
   await press('o');
+  assert.equal(await rows.count(), 2);
+  await add.click();
   assert.equal(await rows.count(), 3);
+  await play.focus();
   await press('Space');
   assert.ok(!await playing());
   assert.ok(await start.isEnabled());
@@ -58,6 +65,9 @@ async function checkShortcuts(page) {
   await press('i');
   assert.ok(await end.evaluate(button => button === document.activeElement));
   await press('o');
+  assert.equal(await rows.count(), 3);
+  assert.ok(await add.evaluate(button => button === document.activeElement));
+  await press('Enter');
   assert.equal(await rows.count(), 4);
   for (const [first, second] of [['Enter', 'Space'], ['Space', 'Enter']]) {
     const before = await rows.count();
@@ -65,6 +75,9 @@ async function checkShortcuts(page) {
     await press(first);
     assert.ok(await end.evaluate(button => button === document.activeElement));
     await press(second);
+    assert.equal(await rows.count(), before);
+    assert.ok(await add.evaluate(button => button === document.activeElement));
+    await press('Enter');
     assert.equal(await rows.count(), before + 1);
     assert.ok(!await playing(), 'Native marker activation must leave playback alone');
   }
@@ -84,6 +97,8 @@ async function checkShortcuts(page) {
   await press('i');
   assert.ok(await end.isEnabled(), 'I on the workbench picture marks a start');
   await press('o');
+  assert.equal(await rows.count(), beforeTyping);
+  await add.click();
   assert.equal(await rows.count(), beforeTyping + 1);
 
   await press('?');
@@ -119,6 +134,8 @@ async function checkPlayerFocusBoundary(page) {
   await page.keyboard.press('i');
   assert.ok(await page.locator('#end-tag-btn').isEnabled());
   await page.keyboard.press('o');
+  assert.equal(await rows.count(), before);
+  await page.keyboard.press('Enter');
   assert.equal(await rows.count(), before + 1);
 }
 

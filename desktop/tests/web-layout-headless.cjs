@@ -55,6 +55,8 @@ async function exercise(page, url, live) {
     await page.locator('#play-pause-btn').click();
     await page.locator('#end-tag-btn').click();
     assert.equal(await page.evaluate(() => window.scrollY), 0, 'capture kept the picture in view');
+    assert.equal(await page.locator('#tag-list-body tr').count(), 0);
+    await page.getByRole('button', { name: 'Add Interval', exact: true }).click();
     const edit = page.getByRole('button', {name: 'Edit remarks for interval 1: Layout note'});
     await edit.click();
     await page.locator('#remarks-modal-text').fill('Updated note');

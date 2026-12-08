@@ -142,7 +142,7 @@
               <button id="start-tag-btn" type="button" class="btn-primary" aria-keyshortcuts="I">Mark Start</button>
               <button id="end-tag-btn" type="button" class="btn-neutral" aria-keyshortcuts="O">Mark End</button>
             </div>
-            <p id="bench-mark-status" class="bench-hint" role="status">Seek to the beginning, then mark start.</p>
+            <p id="bench-mark-status" class="bench-hint" role="status" aria-atomic="true">Seek to the beginning, then mark start.</p>
             <!-- Remarks Section -->
             <div class="control-section">
               <label for="tag-remarks-input" class="form-label">Remarks <span class="bench-hint">(optional)</span></label>
@@ -168,6 +168,10 @@
               </div>
             </div>
 
+            <div class="mark-buttons bench-draft-actions">
+              <button id="add-interval-btn" type="button" class="btn-primary" disabled>Add Interval</button>
+              <button id="cancel-interval-btn" type="button" class="btn-outline" disabled>Cancel</button>
+            </div>
           </section>
           <section class="bench-panel bench-playback bench-playback-details" aria-label="Timeline and playback tools">
             <div class="bench-timeline">
@@ -369,7 +373,7 @@
 
           <!-- Tags List -->
           <div style="margin-top: 24px; color: var(--text-secondary); font-size: 14px;">
-            Selected tags will be applied when marking intervals.
+            Selected tags will be included when you choose Add Interval.
           </div>
         </div>
         <div class="modal-footer">
