@@ -80,6 +80,14 @@ class GuestInput {
             var main = proc.MainWindowHandle;
             Require(main != IntPtr.Zero);
             switch (args[1]) {
+                case "window":
+                    // Restrict diagnostics to classifications. Never print window/UI content.
+                    var root = AutomationElement.FromHandle(main);
+                    bool workbench = root.Current.Name == "Video Tagger";
+                    bool dialog = root.Current.ClassName == "#32770";
+                    bool document = root.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Document)) != null;
+                    Console.WriteLine("workbenchTitle={0} nativeDialog={1} accessibleDocument={2}", workbench, dialog, document);
+                    break;
                 case "session":
                     var desktop = OpenInputDesktop(0, false, 1);
                     Console.WriteLine("session={0} consoleSession={1} interactive={2} inputDesktop={3} foreground={4} audioOutputDevices={5} desktop={6}x{7}",

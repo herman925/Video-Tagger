@@ -23,7 +23,7 @@ const { youtube } = require('./youtube.cjs');
   if (fs.existsSync(modes)) {
     await scenario('#15 paused and playing mode changes with pending edits', app => modeRetention(app, modes));
   } else report('#15 retention check', 'Unavailable', 'Scenario absent on this checkout');
-  await scenario('Live YouTube attempt', youtube);
+  await scenario('Live YouTube attempt', youtube, { livePlayer: true });
   for (const name of ['Guest desktop', 'WebView2', 'Genuine inline playback', '#16 workbench I/O',
     '#16 clicked child I/O', '#16 player K, Space and Right', '#16 keyboard return to marking controls',
     '#16 pointer marking beside player']) {
