@@ -101,6 +101,16 @@
             <p id="bench-kind">Local file</p>
           </div>
         </div>
+        <div class="bench-recording-id">
+          <label for="vid-input" data-message="recording.id">Recording ID</label>
+          <input type="text" id="vid-input" required>
+        </div>
+        <div class="bench-save">
+          <span id="session-state" role="status">No changes</span>
+          <button id="save-btn" type="button" class="btn-outline"><svg class="bench-icon" aria-hidden="true"><use href="#bench-save"/></svg>Save session</button>
+          <button id="review-toggle" type="button" aria-expanded="false" aria-controls="workspace-review" hidden>Review</button>
+        </div>
+        <p id="session-save-status" class="bench-hint" role="status" aria-atomic="true"></p>
       </section>
       <div id="video-layout" class="tagging-grid">
         <div id="player-panel">
@@ -111,7 +121,7 @@
               <p>Loading video…</p>
             </div>
             <div id="html5-wrapper">
-              <video id="video" width="100%" style="max-height: 500px; background: #000;">
+              <video id="video" width="100%">
                 Your browser does not support the video tag.
               </video>
             </div>
@@ -137,41 +147,46 @@
             <p id="local-playback-error" class="local-media-error" role="alert"></p>
           </section>
 
-          <section class="bench-panel bench-capture" aria-labelledby="bench-capture-title">
-            <h2 id="bench-capture-title">Mark an interval</h2>
+          <section class="bench-panel bench-marking" aria-label="Mark an interval">
             <div class="mark-buttons">
               <button id="start-tag-btn" type="button" class="btn-primary" aria-keyshortcuts="I">Mark Start</button>
               <button id="end-tag-btn" type="button" class="btn-neutral" aria-keyshortcuts="O">Mark End</button>
             </div>
             <p id="bench-mark-status" class="bench-hint" role="status" aria-atomic="true">Seek to the beginning, then mark start.</p>
-            <!-- Remarks Section -->
-            <div class="control-section">
-              <label for="tag-remarks-input" class="form-label">Remarks <span class="bench-hint">(optional)</span></label>
-              <textarea id="tag-remarks-input" class="form-textarea" placeholder="Add a note about this interval" rows="2"></textarea>
+          </section>
+          <section class="bench-panel bench-capture" aria-labelledby="bench-capture-title">
+            <div class="bench-editor-head">
+              <h2 id="bench-capture-title">Interval editor</h2>
+              <button id="editor-toggle" type="button" aria-expanded="false" aria-controls="draft-fields" hidden>Edit draft</button>
             </div>
-            <div class="compact-controls-row">
-              <div class="compact-field">
-                <label class="compact-label" for="vid-input"><span data-message="recording.id">Recording ID</span> <span class="required" aria-hidden="true">*</span></label>
-                <input type="text" id="vid-input" class="compact-input form-input" required>
+            <div id="draft-fields">
+              <!-- Remarks Section -->
+              <div class="control-section">
+                <label for="tag-remarks-input" class="form-label">Remarks <span class="bench-hint">(optional)</span></label>
+                <textarea id="tag-remarks-input" class="form-textarea" placeholder="Add a note about this interval" rows="2"></textarea>
               </div>
+              <div class="compact-controls-row">
+                <div class="compact-field">
+                  <span class="compact-label" id="session-languages-label" data-message="interval.languages">Interval languages</span>
+                  <div class="language-pills compact-pills" role="group" aria-labelledby="session-languages-label">
+                    <button class="lang-pill session-language-pill" data-lang="Cantonese" aria-label="Cantonese">Cantonese</button>
+                    <button class="lang-pill session-language-pill" data-lang="English" aria-label="English">English</button>
+                    <button class="lang-pill session-language-pill" data-lang="Mandarin" aria-label="Mandarin">Mandarin</button>
+                  </div>
+                </div>
 
-              <div class="compact-field">
-                <span class="compact-label" id="session-languages-label" data-message="interval.languages">Interval languages</span>
-                <div class="language-pills compact-pills" role="group" aria-labelledby="session-languages-label">
-                  <button class="lang-pill session-language-pill" data-lang="Cantonese" aria-label="Cantonese">Cantonese</button>
-                  <button class="lang-pill session-language-pill" data-lang="English" aria-label="English">English</button>
-                  <button class="lang-pill session-language-pill" data-lang="Mandarin" aria-label="Mandarin">Mandarin</button>
+                <div class="compact-field">
+                  <span id="draft-selected-tags" dir="auto" hidden></span>
+                  <button id="open-add-tag-modal-btn" class="btn-primary compact-add-tag">+ Add Tags</button>
+                  <input id="draft-tag-search" type="search" aria-controls="draft-tag-results" autocomplete="off" dir="auto" aria-label="Find or create a tag" placeholder="Find or create a tag">
+                  <div id="draft-tag-results" class="bench-tag-results" hidden></div>
                 </div>
               </div>
 
-              <div class="compact-field">
-                <button id="open-add-tag-modal-btn" class="btn-primary compact-add-tag">+ Add Tags</button>
+              <div class="mark-buttons bench-draft-actions">
+                <button id="add-interval-btn" type="button" class="btn-primary" disabled>Add Interval</button>
+                <button id="cancel-interval-btn" type="button" class="btn-outline" disabled>Cancel</button>
               </div>
-            </div>
-
-            <div class="mark-buttons bench-draft-actions">
-              <button id="add-interval-btn" type="button" class="btn-primary" disabled>Add Interval</button>
-              <button id="cancel-interval-btn" type="button" class="btn-outline" disabled>Cancel</button>
             </div>
           </section>
           <section class="bench-panel bench-playback bench-playback-details" aria-label="Timeline and playback tools">
@@ -212,24 +227,31 @@
             </div>
             <div class="bench-session" role="group" aria-label="Editable JSON session">
               <span aria-hidden="true">Editable JSON</span>
-              <button id="save-btn" type="button" class="btn-outline"><svg class="bench-icon" aria-hidden="true"><use href="#bench-save"/></svg>Save session</button>
               <button id="load-btn" type="button" class="btn-outline"><svg class="bench-icon" aria-hidden="true"><use href="#bench-folder"/></svg>Load session</button>
             </div>
           </div>
-          <p id="session-save-status" class="bench-hint" role="status" aria-atomic="true"></p>
         </section>
 
-        <section class="bench-panel bench-review" aria-labelledby="bench-review-title">
+        <section id="workspace-review" class="bench-panel bench-review" aria-label="Review">
+          <div class="bench-review-head">
+            <div role="tablist" aria-label="Review">
+              <button id="bench-review-title" type="button" role="tab" aria-controls="review-list" aria-selected="true">Tag list</button>
+              <button id="review-summary-tab" type="button" role="tab" aria-controls="bench-summary" aria-selected="false" tabindex="-1">Tag summary</button>
+            </div>
+            <span id="bench-tag-count">0 intervals</span>
+            <button type="button" id="review-close" aria-label="Close review" hidden>×</button>
+          </div>
           <!-- Tag List -->
-          <div class="table-section">
-            <div class="bench-review-head"><h2 id="bench-review-title">Tag list</h2><span id="bench-tag-count">0 intervals</span></div>
+          <div class="table-section" id="review-list" role="tabpanel" aria-labelledby="bench-review-title" tabindex="0">
             <p id="bench-tag-empty" class="bench-hint">No tags yet. Seek to the beginning of an interval, then select Mark Start.</p>
             <div class="table-wrapper">
               <table id="tag-list-table" class="data-table">
                 <thead>
                   <tr>
                     <th scope="col">Start / End</th>
-                    <th scope="col">Tag / Language / Remarks</th>
+                    <th scope="col">Tags</th>
+                    <th scope="col">Languages</th>
+                    <th scope="col">Remarks</th>
                     <th scope="col" aria-label="Actions"></th>
                   </tr>
                 </thead>
@@ -241,8 +263,8 @@
           </div>
 
           <!-- Tag Summary -->
-          <div class="table-section bench-summary" id="bench-summary">
-            <h3 class="section-title">Tag summary</h3>
+          <div class="table-section bench-summary" id="bench-summary" role="tabpanel" aria-labelledby="review-summary-tab" tabindex="0" hidden>
+            <p id="summary-empty" class="bench-hint">No intervals to summarize yet.</p>
             <div class="summary-table-wrapper">
               <table id="tag-summary-table">
                 <thead>
@@ -275,6 +297,7 @@
   <script src="js/tagging/save.js"></script>
   <script src="js/core/shortcut.js"></script>
   <script src="js/core/shortcut_help.js"></script>
+  <script src="js/core/workspace.js"></script>
   <script src="js/core/main.js"></script>
   <script>
     document.addEventListener('DOMContentLoaded', function() {
@@ -351,7 +374,7 @@
     <div class="modal-backdrop" data-remarks-close></div>
     <div class="modal-content">
       <h3 id="remarks-modal-title">Edit Remarks</h3>
-      <textarea id="remarks-modal-text" rows="6" placeholder="Enter remarks..."></textarea>
+      <textarea aria-labelledby="remarks-modal-title" id="remarks-modal-text" rows="6" placeholder="Enter remarks..."></textarea>
       <div class="modal-actions">
         <button id="remarks-cancel-btn" data-remarks-close>Cancel</button>
         <button id="remarks-save-btn">Save</button>
@@ -433,6 +456,22 @@
             <p style="margin-top: 12px; font-size: 13px; color: var(--text-tertiary);">When enabled, video playback is shown. When disabled, audio-only mode is active.</p>
           </div>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="language-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="language-modal-title" hidden>
+    <div class="modal-backdrop" data-language-close></div>
+    <div class="modal-content">
+      <h3 id="language-modal-title">Edit interval languages</h3>
+      <div class="bench-language-options" role="group" aria-labelledby="language-modal-title">
+        <button type="button" data-language="Cantonese" aria-pressed="false">Cantonese</button>
+        <button type="button" data-language="English" aria-pressed="false">English</button>
+        <button type="button" data-language="Mandarin" aria-pressed="false">Mandarin</button>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-outline" type="button" data-language-close>Cancel</button>
+        <button class="btn-primary" type="button" id="language-save-btn">Save Changes</button>
       </div>
     </div>
   </div>

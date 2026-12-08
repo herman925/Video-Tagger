@@ -14,7 +14,7 @@ const assets = [
   'css/compact-controls.css', 'css/workbench.css',
   'js/core/namespace.js', 'js/core/messages.js', 'js/core/i18n.js', 'js/player/state.js', 'js/player/dom.js', 'js/player/timeline.js',
   'js/player/controller.js', 'js/core/utils.js', 'js/tagging/tag.js', 'js/tagging/tagsummary.js',
-  'js/tagging/xlsx.js', 'js/tagging/export.js', 'js/tagging/save.js', 'js/core/shortcut.js', 'js/core/shortcut_help.js', 'js/core/main.js',
+  'js/tagging/xlsx.js', 'js/tagging/export.js', 'js/tagging/save.js', 'js/core/shortcut.js', 'js/core/shortcut_help.js', 'js/core/workspace.js', 'js/core/main.js',
 ];
 const read = (path) => readFile(join(root, path), 'utf8');
 const change = (html, pattern, replacement) => {

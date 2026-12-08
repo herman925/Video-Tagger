@@ -16,37 +16,54 @@ Both editions require Windows x64 and the Microsoft Edge WebView2 Evergreen
 Runtime, normally present on Windows 11. If missing, get Evergreen from
 https://developer.microsoft.com/microsoft-edge/webview2/#download-section
 or ask your administrator. The portable ZIP does not include WebView2.
-Once WebView2 is present, local media works offline. For YouTube, choose Open
-YouTube, paste an HTTPS link to one video and click Open YouTube. Use the official
-controls in the existing video frame; keep the whole frame visible while tagging. Mark Start
-and Mark End in Video Tagger, then click a tag time to seek back. Save your work
-before going Home to change sources. YouTube needs internet and does not play in
-audio-only mode. If the player is hidden, covered or too small, it pauses;
-press Play again once the full frame is visible. Some videos cannot be embedded.
+Once WebView2 is present, local media works offline. Select Choose local file
+to open a video or audio file. Local media starts with the picture hidden.
+For files with a video track, Switch to Video Mode shows the picture without
+reloading. Hiding the picture does not disable video decoding. Codec support depends on Windows and
+WebView2.
+
+For YouTube, paste an HTTPS link to one embeddable video and select Open YouTube.
+YouTube needs internet access and uses video mode. Use the official video frame
+to play, pause, change speed or adjust sound. If the frame is hidden, covered or
+too small, playback pauses. Show the whole frame and press Play again. To mark,
+use Video Tagger's buttons outside the frame. To seek, select an interval time
+or use Playback > Jump to time. Wait for the player to confirm the seek.
 
 The embedded player uses official YouTube controls. Whether the HTTPS referrer
 from the hosted player satisfies YouTube's client identity requirements for
 this unsigned, unpackaged Windows app is unconfirmed.
 
 These packages are unsigned. Windows SmartScreen or organizational policy may
-warn or block them. Verify SHA256SUMS from the release page and follow your
+warn or block them. Check your ZIP against the supplied SHA256SUMS and follow your
 organization's rules. Do not turn off protection to launch this app.
 
-Open a supported local video or audio file. Picture is hidden by default;
-use the existing video mode control to show it. This does not disable video
-decoding. The available codecs depend on Windows and WebView2.
+Keep or edit the Recording ID. In Workbench, use Mark Start and Mark End, edit
+tags, languages and remarks, then choose Add Interval. Cancel clears the draft.
+View > Focus view gives the player more room. Use Edit draft or Review there.
+In Tag list, select a time to seek, edit the row, or confirm Delete to remove
+it. Tag summary shows counts. View also contains the theme and interface language settings.
+Open Help > Keyboard Shortcuts for keys that work when Video Tagger has focus.
 
-Export Excel (.xlsx) and Export CSV need a VID and at least one interval. Both save to
-%USERPROFILE%\Video Tagger\Exports, created on the first successful write attempt.
-Use Choose folder to remember a different folder; Use default folder resets the
-choice without moving files. Exports with the same name get a numbered suffix.
-A missing custom folder does not redirect exports to the default. The app shows
-the full saved path or an error with suggested next steps. Use Save session to keep editing later.
+Choose Save session beside the Recording ID or File > Save session (.json).
+Add any draft you want to keep first. Choose a location and check the saved
+path. If newer edits are still unsaved, save again. To resume, choose Resume
+session (.json) on the opening screen or File > Open session (.json). The app
+reuses a matching open recording, asks for the original local file by filename,
+or reconnects to the YouTube video by ID. For an older session with no source,
+choose the original recording.
 
-Use Save session to choose a location for the editable JSON file. The app shows
-the full path after saving. To resume, open the recording, then choose Load
-session and select that JSON file to restore your tags, times, and remarks.
-Save your work before going Home or changing media.
+File lets you open another local file, YouTube link or JSON session. Once the
+replacement is ready, the app asks before discarding unsaved edits or a draft.
+Canceling, declining or failing to open the replacement keeps your recording,
+ID, rows and draft. Save explicitly before closing. Crash recovery and
+automatic session saves are outside this protection.
+
+File > Export Excel (.xlsx) and Export CSV require a Recording ID and at least
+one added interval. Both save to %USERPROFILE%\Video Tagger\Exports by default.
+Choose folder changes the location for both formats. Use default folder resets
+the choice without moving files. Duplicate names get a numbered suffix. If a
+custom folder is missing, the app reports an error. Check File for the saved
+path or suggested next steps.
 
 The shared spreadsheet directory setting lives in %APPDATA%\com.videotagger.desktop.
 WebView2 stores its local profile (including theme) under

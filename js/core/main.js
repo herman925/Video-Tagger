@@ -1,11 +1,21 @@
 // Main application logic, theme switching, initialization
 
-const ADMIN_PASSWORD = 'ks2.0';
 let hasUnsavedChanges = false;
 let sessionRevision = 0;
 window.getSessionRevision = () => sessionRevision;
-window.markDirty = () => { sessionRevision++; hasUnsavedChanges = true; };
-window.markSaved = () => { sessionRevision++; hasUnsavedChanges = false; };
+function updateSessionState() {
+  const status = document.getElementById('session-state');
+  if (!status) return;
+  const draft = Boolean(window.hasIntervalDraft?.());
+  status.dataset.pending = String(hasUnsavedChanges || draft);
+  const key = hasUnsavedChanges
+    ? (draft ? 'Unsaved edits and draft' : 'Unsaved changes')
+    : (draft ? 'Interval draft' : 'No changes');
+  ui.setText(status, key);
+}
+window.markDirty = () => { sessionRevision++; hasUnsavedChanges = true; updateSessionState(); };
+window.markSaved = () => { sessionRevision++; hasUnsavedChanges = false; updateSessionState(); };
+document.addEventListener('video-tagger:draft-change', updateSessionState);
 // Warn user if they attempt to close with unsaved changes
 window.addEventListener('beforeunload', e => {
   if (!hasUnsavedChanges && !window.hasIntervalDraft?.()) return;
@@ -122,12 +132,15 @@ document.addEventListener('DOMContentLoaded', () => {
   const updateAudioModeToggle = () => {
     const audioModeToggleBtn = document.getElementById('audio-mode-toggle');
     if (!audioModeToggleBtn) return;
-    const isAudio = (window.mediaMode || 'audio') === 'audio';
+    const provider = Boolean(window.ytPlayer) || document.body.classList.contains('youtube-mode') ||
+      document.body.classList.contains('desktop-youtube');
+    const local = document.body.classList.contains('local-media-active') && !provider;
+    audioModeToggleBtn.hidden = !local || !(document.getElementById('video')?.videoWidth > 0);
+    const isAudio = !provider && (window.mediaMode || 'audio') === 'audio';
     ui.setText(audioModeToggleBtn, isAudio ? 'Switch to Video Mode' : 'Switch to Audio Mode');
-    audioModeToggleBtn.setAttribute('aria-pressed', String(isAudio));
     ui.setAttr(audioModeToggleBtn, 'aria-label', isAudio ? 'Switch to video mode' : 'Switch to audio mode');
     const modeLabel = document.getElementById('bench-mode');
-    ui.setText(modeLabel, isAudio ? 'Audio-only — picture hidden' : 'Video mode');
+    ui.setText(modeLabel, provider ? 'YouTube video' : isAudio ? 'Audio-only — picture hidden' : 'Video mode');
   };
   updateAudioModeToggle();
   window.updateAudioModeToggle = updateAudioModeToggle;
@@ -402,14 +415,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const audioModeToggleBtn = document.getElementById('audio-mode-toggle');
   if (audioModeToggleBtn) {
     audioModeToggleBtn.addEventListener('click', () => {
-      const readyLocalMedia = document.body.classList.contains('local-media-active') && !window.ytPlayer;
-      if (!readyLocalMedia) {
-        const password = prompt(ui.message('Enter password to switch mode:'));
-        if (password !== ADMIN_PASSWORD) {
-          if (password !== null) alert(ui.message('Incorrect password.'));
-          return;
-        }
-      }
+      if (!document.body.classList.contains('local-media-active') || window.ytPlayer || !video?.videoWidth) return;
       window.mediaMode = (window.mediaMode === 'audio') ? 'video' : 'audio';
       if (typeof window.applyMediaMode === 'function') {
         window.applyMediaMode();

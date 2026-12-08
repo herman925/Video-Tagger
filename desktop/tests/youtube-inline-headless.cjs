@@ -43,6 +43,7 @@ async function checkDesktop(page, origin) {
   const wait = (check) => page.waitForFunction(check, null, {timeout:4500});
   await wait(() => Boolean(geometry.at(-1)));
   assert.ok(!await page.locator('#audio-mode-toggle').isVisible(), 'Windows YouTube stays video-only');
+  assert.equal(await page.locator('#bench-mode').textContent(), 'YouTube video');
   const layout = async (width, height) => {
     await page.setViewportSize({width,height});
     await page.evaluate(() => window.scrollTo(0,0));
@@ -80,6 +81,19 @@ async function checkDesktop(page, origin) {
   await layout(1240,880);
   await layout(760,880);
   await layout(440,700);
+  await page.locator('#start-tag-btn').click();
+  await page.locator('#end-tag-btn').click();
+  await page.locator('.session-language-pill').first().click();
+  await page.locator('#draft-tag-search').fill('CCE');
+  await page.locator('#draft-tag-results').getByRole('button', {name:'CCE',exact:true}).click();
+  for (const mode of ['focus','workbench']) {
+    await page.evaluate(mode => { VideoTagger.core.setLayout(mode); window.scrollTo(0,0); }, mode);
+    for (const id of ['desktop-youtube-frame','tag-remarks-input','open-add-tag-modal-btn','add-interval-btn']) {
+      const box = await page.locator('#'+id).boundingBox();
+      assert.ok(box && box.y >= 0 && box.y+box.height <= 700, mode+' '+id+' '+JSON.stringify(box));
+    }
+  }
+  await page.locator('#cancel-interval-btn').click();
   const minimum = await layout(370,460);
   assert.ok(await page.locator(".desktop-youtube-resize").isVisible());
   assert.ok(minimum.frame.bottom <= 460, "minimum window can still show the intact frame");
@@ -127,8 +141,7 @@ async function checkDesktop(page, origin) {
   await page.keyboard.press("Tab");
   assert.equal(await page.evaluate(() => document.activeElement.id), "tag-remarks-input");
   await page.keyboard.press("Tab");
-  assert.equal(await page.evaluate(() => document.activeElement.id), "vid-input");
-  await page.keyboard.type("BENIGN-FIXTURE");
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.lang), "Cantonese");
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Shift+Tab");
   assert.equal(await page.evaluate(() => window.scrollY), 0);

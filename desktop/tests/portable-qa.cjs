@@ -123,9 +123,13 @@ async function metrics(pid) {
     for (const width of [1440, 390]) {
       await c.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
       const result = await p.evaluate(() => {
-        const [left, right] = ['.left-column', '.right-column'].map(s => document.querySelector(s).getBoundingClientRect());
-        return { stacked: right.top >= left.bottom - 1, sideBySide: right.left >= left.right - 1, width: document.documentElement.scrollWidth };
+        const picture = document.querySelector('#video-player').getBoundingClientRect();
+        const editor = document.querySelector('.bench-capture').getBoundingClientRect();
+        return { visible: [picture, editor].every(box => box.width > 0 && box.height > 0),
+          stacked: editor.top >= picture.bottom - 1, sideBySide: editor.left >= picture.right - 1,
+          width: document.documentElement.scrollWidth };
       });
+      assert.ok(result.visible, JSON.stringify(result));
       assert.ok(result.width <= width && result.width >= width - 20, JSON.stringify(result));
       assert.equal(width === 390 ? result.stacked : result.sideBySide, true);
       await p.screenshot({ path: path.join(out, `${width}-split-bench.png`) });

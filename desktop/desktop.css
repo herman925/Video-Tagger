@@ -21,3 +21,22 @@
 .desktop-youtube-ended .playback-controls,
 .desktop-youtube-ended .bench-jump { display: none; }
 :root { --ease-elastic-3: ease-out; --ease-elastic-4: ease-out; --ease-3: ease; --ease-out-5: ease-out; }
+
+@media (max-width: 580px) {
+  .desktop-youtube .bench-transport .bench-playback-head { flex-direction: row; align-items: center; gap: 6px; }
+  .desktop-youtube .bench-transport input[type=range] { height: 28px; }
+  .desktop-youtube .bench-editor-head { margin-bottom: 2px; }
+  .desktop-youtube[data-layout=focus] .bench-capture { margin-top: 2px; }
+  .desktop-youtube .bench-capture #tag-remarks-input { height: 38px; }
+  .desktop-youtube .bench-capture .compact-controls-row { margin-block: 2px; }
+}
+@media (max-width: 580px) and (max-height: 520px) {
+  .desktop-youtube[data-layout=workbench] .bench-editor-head {
+    position: absolute; width: 1px; height: 1px; clip-path: inset(50%);
+  }
+  .desktop-youtube #bench-mark-status { margin-top: 2px; }
+  .desktop-youtube .bench-transport { padding-block: 0; }
+  .desktop-youtube .bench-transport input[type=range] { height: 24px; }
+  .desktop-youtube .bench-capture { margin-top: 0; }
+  .desktop-youtube .bench-capture #tag-remarks-input { height: 36px; }
+}

@@ -39,10 +39,10 @@ async function exercise(page, url, live) {
     await page.locator('#local-video-input').setInputFiles(process.argv[2]);
     await page.waitForFunction(() => document.querySelector('video').videoWidth > 0);
   }
-  if (live) page.once('dialog', dialog => dialog.accept('ks2.0'));
-  await page.locator('#audio-mode-toggle').click();
+  if (live) assert.ok(await page.locator('#audio-mode-toggle').isHidden());
+  else await page.locator('#audio-mode-toggle').click();
   const picture = live ? '#youtube-container iframe' : '#video';
-  assert.equal(await page.locator('#bench-mode').textContent(), 'Video mode');
+  assert.equal(await page.locator('#bench-mode').textContent(), live ? 'YouTube video' : 'Video mode');
   await page.locator('#vid-input').fill('LAYOUT-FIXTURE');
   for (const [w,h] of [[1240,880], [760,880], [440,700], [370,460]]) {
     await checkLayout(page, picture, w, h);
