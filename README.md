@@ -15,7 +15,7 @@ The optional portable cleanup tool previews which app settings and WebView2 file
 
 1. Open a local video, or paste a YouTube link and select **Open** (**Open YouTube** on Windows). YouTube needs internet access and a video that allows embedding. On Windows, keep the YouTube player visible while tagging.
 
-   Local files start in audio-only mode with the picture hidden. **Switch to Video Mode** asks for a password. On Windows, **Open local media** also accepts audio files.
+   Local files start in audio-only mode with the picture hidden. In the current source, **Switch to Video Mode** and **Switch to Audio Mode** work without a password once the local file is ready. The linked Windows v0.1.0 packages predate this change. On Windows, **Open local media** also accepts audio files.
 2. Enter a **VID** (a recording ID you choose). Add any labels, languages (Cantonese, English, or Mandarin), and remarks. Go to the start of the segment and select **Mark Start** (`I`), then go to the end and select **Mark End** (`O`).
 3. In the **Tag list**, click a start or end time to jump back to it. You can edit labels and remarks there. Open **Keyboard Help** for more shortcuts.
 4. Choose **Export CSV** for a spreadsheet, or **Save session** for a JSON file you can reopen and keep editing. To resume, open the same recording first, then choose **Load session** and select the JSON file. It restores tags and recording details, but does not open the media. Save before going Home or changing recordings.

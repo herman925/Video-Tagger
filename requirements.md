@@ -89,16 +89,15 @@ A browser-based interval tagging tool for timestamp coding, tag management, and 
   - VID (video identifier) is required prior to export/save; UI validates presence and repeats the value for every exported row.
   - Language selection lives at the tag level via multi-select toggles (Cantonese, English, Mandarin) and exports as colon-separated values in the corresponding row; no session-level default.
   - Remarks are optional per-tag notes entered alongside each interval and exported on the corresponding tag row.
-- **Admin override**
-  - `Admin` button opens a modal requesting password `ks2.0`; incorrect entries keep the modal in password state.
-  - Successful authentication reveals a toggle allowing the default media mode to switch between audio-only (`No Video`) and full video playback.
-  - Toggle applies immediately for the current session; reverting to audio-only hides the video surface while preserving playback controls.
+- **Playback mode**
+  - Local recordings start in audio-only mode. Once ready, switch between audio-only and video without a password, reloading the file, changing the playback position or play/pause state, or losing tags or pending edits.
+  - The web YouTube mode switch still asks for a password. Windows inline YouTube stays video-only.
 
 ---
 
 ## 5. User Workflow Example
 1. Load video or continue with audio-only playback (default shows "No Video" artwork until a stream is supplied).
-2. If video playback is needed, click `Admin`, enter password `ks2.0`, and flip the media mode toggle to enable the video surface (optional).
+2. To show the picture for a ready local recording, select **Switch to Video Mode**. Select **Switch to Audio Mode** to hide it again.
 3. Enter the required VID for the session.
 4. Watch/listen and navigate with controls or shortcuts, pausing as needed.
 5. For each interval, choose applicable language(s) (Cantonese, English, Mandarin), enter optional tag label text (default `9999`), and any per-interval remark, then press `Mark Start` or `I` to begin capturing.
