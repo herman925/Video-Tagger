@@ -9,14 +9,14 @@
   async function run(action) {
     if (usingDestination) return;
     usingDestination = true;
-    const folderButtons = [byId('choose-csv-folder'), byId('reset-csv-folder')];
-    folderButtons.forEach(button => { button.disabled = true; });
+    const actions = ['export-btn', 'export-xlsx-btn', 'choose-csv-folder', 'reset-csv-folder'].map(byId);
+    actions.forEach(button => { button.disabled = true; });
     try {
       await action();
     } catch (error) {
       show('{reason}', () => ({ reason: ui.errorMessage(message(error)) }));
     } finally {
-      folderButtons.forEach(button => { button.disabled = false; });
+      actions.forEach(button => { button.disabled = false; });
       usingDestination = false;
     }
   }
@@ -24,15 +24,21 @@
   window.videoTaggerDesktop = Object.freeze({
     async exportCsv(stem, text) {
       await run(async () => {
-        const button = byId('export-btn');
-        button.disabled = true;
         show('Saving CSV…');
-        try {
-          const path = await invoke('export_csv', { stem, text });
-          show('Saved CSV to {path}', { path });
-        } finally {
-          button.disabled = false;
-        }
+        const path = await invoke('export_csv', { stem, text });
+        show('Saved CSV to {path}', { path });
+      });
+    },
+    async exportXlsx(stem, bytes) {
+      await run(async () => {
+        show('Saving Excel workbook…');
+        // Raw Tauri IPC: UTF-8 filename stem, a NUL separator, then workbook bytes.
+        const name = new TextEncoder().encode(stem.replaceAll('\0', '_').slice(0, 120));
+        const payload = new Uint8Array(name.length + 1 + bytes.length);
+        payload.set(name);
+        payload.set(bytes, name.length + 1);
+        const path = await invoke('export_xlsx', payload);
+        show('Saved Excel workbook to {path}', { path });
       });
     },
   });

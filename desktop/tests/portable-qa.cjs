@@ -292,6 +292,15 @@ async function metrics(pid) {
     await p2.waitForFunction(dest => document.querySelector("#csv-status").textContent === `Saved CSV to ${dest}`, customFile);
     assert.deepEqual(await fs.readFile(customFile), csv);
     evidence.customCsv = { bytes: csv.length, byteIdentical: true };
+    const workbookPath = path.join(custom, `${basename}.xlsx`);
+    await p2.locator('#export-xlsx-btn').click();
+    await p2.waitForFunction(dest => document.querySelector('#csv-status').textContent === `Saved Excel workbook to ${dest}`, workbookPath);
+    const workbook = await fs.readFile(workbookPath);
+    assert.equal(workbook.readUInt32LE(0), 0x04034b50);
+    assert.equal(workbook.readUInt32LE(workbook.length - 22), 0x06054b50);
+    assert.ok(workbook.includes(Buffer.from('xl/worksheets/sheet1.xml')));
+    assert.deepEqual(await fs.readFile(customFile), csv);
+    evidence.customXlsx = { bytes: workbook.length, savedPath: workbookPath };
     const moved = path.join(out, 'preserved-custom-exports');
     await fs.rename(custom, moved);
     await p2.locator('#export-btn').click();

@@ -55,6 +55,8 @@ async function sessionWorkflow(page) {
   assert.match(await row.innerText(), /Keyboard Help/);
   const referenceJSON = await downloadBytes(page, '#save-btn');
   const referenceCSV = await downloadBytes(page, '#export-btn');
+  const referenceExcel = await downloadBytes(page, '#export-xlsx-btn');
+  assert.equal(referenceExcel.readUInt32LE(0), 0x04034b50);
   const saved = JSON.parse(referenceJSON);
   assert.equal(saved.vid, '測試-Open');
   assert.equal(saved.tags[0].remarks, 'Keyboard Help');
@@ -87,6 +89,7 @@ async function sessionWorkflow(page) {
     await page.waitForFunction(() => document.querySelector('video').currentTime >= 5);
     assert.deepEqual(await downloadBytes(page, '#save-btn'), referenceJSON);
     assert.deepEqual(await downloadBytes(page, '#export-btn'), referenceCSV);
+    assert.deepEqual(await downloadBytes(page, '#export-xlsx-btn'), referenceExcel);
   }
   // Ordinary English words may also be researchers' literal tag and remark values.
   saved.tags[0].label = ['Open'];
@@ -101,7 +104,7 @@ async function sessionWorkflow(page) {
   assert.match((await downloadBytes(page, '#export-btn')).toString(), /Mandarin,Open,Remarks/);
   await page.setViewportSize({ width: 370, height: 640 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-  console.log('PASS real local media, I / Right / O, editable values and byte-identical JSON and CSV');
+  console.log('PASS real local media, I / Right / O, editable values and byte-identical JSON, CSV and XLSX');
 }
 
 (async () => {
@@ -134,7 +137,7 @@ async function sessionWorkflow(page) {
     await desktop.addInitScript(() => {
       window.__TAURI__ = { core: { async invoke(command) {
         if (command === 'csv_folder') return 'C:/fixture/Open';
-        if (command === 'choose_csv_folder') throw 'Could not read or update the CSV folder setting: fixture detail. Try Use default folder or check your app settings permissions.';
+        if (command === 'choose_csv_folder') throw 'Could not read or update the spreadsheet folder setting: fixture detail. Try Use default folder or check your app settings permissions.';
         throw Error('unexpected native command');
       } } };
     });
@@ -149,9 +152,9 @@ async function sessionWorkflow(page) {
     assert.equal(await desktop.locator('#csv-folder').textContent(), 'C:/fixture/Open');
     await desktop.locator('#local-video-input').setInputFiles(syntheticAudio());
     await desktop.locator('#choose-csv-folder').click();
-    assert.match(await desktop.locator('#csv-status').innerText(), /无法读取或更新 CSV 文件夹设置：fixture detail/);
+    assert.match(await desktop.locator('#csv-status').innerText(), /无法读取或更新电子表格文件夹设置：fixture detail/);
     await desktop.locator('#interface-language').selectOption('zh-Hant');
-    assert.match(await desktop.locator('#csv-status').innerText(), /無法讀取或更新 CSV 資料夾設定：fixture detail/);
+    assert.match(await desktop.locator('#csv-status').innerText(), /無法讀取或更新試算表資料夾設定：fixture detail/);
     console.log('PASS staged Windows controls and live status switch with simulated native bridge');
   });
   const browser = await chromium.launch({ headless: true, executablePath: process.env.VT_QA_CHROMIUM });
