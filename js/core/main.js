@@ -2,8 +2,10 @@
 
 const ADMIN_PASSWORD = 'ks2.0';
 let hasUnsavedChanges = false;
-window.markDirty = () => { hasUnsavedChanges = true; };
-window.markSaved = () => { hasUnsavedChanges = false; };
+let sessionRevision = 0;
+window.getSessionRevision = () => sessionRevision;
+window.markDirty = () => { sessionRevision++; hasUnsavedChanges = true; };
+window.markSaved = () => { sessionRevision++; hasUnsavedChanges = false; };
 // Warn user if they attempt to close with unsaved changes
 window.addEventListener('beforeunload', e => {
   if (!hasUnsavedChanges) return;

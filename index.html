@@ -102,12 +102,13 @@
         </div>
         <div class="bench-actions">
           <button id="export-btn" type="button" class="btn-outline"><svg class="bench-icon" aria-hidden="true"><use href="#bench-export"/></svg>Export CSV</button>
-          <div class="bench-session" role="group" aria-label="Session JSON">
-            <span aria-hidden="true">JSON</span>
+          <div class="bench-session" role="group" aria-label="Editable JSON session">
+            <span aria-hidden="true">Editable JSON</span>
             <button id="save-btn" type="button" class="btn-outline"><svg class="bench-icon" aria-hidden="true"><use href="#bench-save"/></svg>Save session</button>
             <button id="load-btn" type="button" class="btn-outline"><svg class="bench-icon" aria-hidden="true"><use href="#bench-folder"/></svg>Load session</button>
           </div>
         </div>
+        <p id="session-save-status" class="bench-hint" role="status" aria-atomic="true"></p>
       </section>
       <div id="video-layout" class="tagging-grid">
         <div class="grid-divider" id="grid-divider" role="separator" aria-orientation="vertical" aria-label="Player panel width" aria-controls="player-panel" aria-valuemin="30" aria-valuemax="70" aria-valuenow="53" tabindex="0"></div>
