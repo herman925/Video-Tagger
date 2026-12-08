@@ -4,6 +4,7 @@ const { withWorkbench } = require('./private-workbench.cjs');
 
 const { checkIntervalSession } = require('./interval-session-qa.cjs');
 const { checkLocalModes } = require('./local-mode-qa.cjs');
+const { checkShortcuts, checkPlayerFocusBoundary } = require('./shortcut-qa.cjs');
 const fixture = process.argv[2];
 
 async function checkDesktop(page, origin) {
@@ -165,7 +166,9 @@ async function checkDesktop(page, origin) {
   assert.ok(!await page.locator('#desktop-youtube-frame').isVisible());
   await checkLocalModes(page, fixture);
   await checkIntervalSession(page, true);
-  console.log('Staged geometry, minimum-window capture, review seeks, editing, JSON/CSV actions and local mode switches passed.');
+  await page.goto(origin);
+  await checkShortcuts(page);
+  console.log('Staged geometry, minimum-window capture, review seeks, editing, JSON/CSV actions, local mode switches and keyboard shortcuts passed.');
 }
 
 (async () => {
@@ -174,6 +177,9 @@ async function checkDesktop(page, origin) {
     await page.goto(url);
     await checkLocalModes(page, fixture);
     await checkIntervalSession(page, false);
-    console.log('Web local mode switches passed.');
+    await page.goto(url);
+    await checkShortcuts(page);
+    await checkPlayerFocusBoundary(page);
+    console.log('Web local mode switches, keyboard shortcuts and opaque iframe focus checks passed.');
   });
 })().catch(error => { console.error(error); process.exitCode = 1; });

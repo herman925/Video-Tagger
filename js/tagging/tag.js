@@ -444,7 +444,15 @@ function initTags() {
     });
   }
 
-  startTagBtn.addEventListener('click', () => {
+  // Pointer activation returns Space to playback. Keyboard activation follows the draft controls.
+  function moveFocusAfterMark(event, button) {
+    if (document.activeElement !== button) return false;
+    if (event.detail === 0) return true;
+    button.blur();
+    return false;
+  }
+
+  startTagBtn.addEventListener('click', event => {
     if (tagInProgress || startTagBtn.disabled) return;
     const vidField = document.getElementById('vid-input');
     const currentVID = (vidField?.value ?? window.currentVID ?? '').trim();
@@ -457,7 +465,7 @@ function initTags() {
     const start = getCurrentTime();
     const duration = window.ytPlayer ? window.ytPlayer.getDuration() : video?.duration;
     if (!Number.isFinite(start) || start < 0 || !(duration > 0) || start > duration) return;
-    const moveFocus = document.activeElement === startTagBtn;
+    const moveFocus = moveFocusAfterMark(event, startTagBtn);
     tagInProgress = { start, end: null };
     window.showStartDotOnTimeline?.(start);
     updateMarkStatus('Start: ' + formatTime(start, true) + '. Find the end, then mark it.');
@@ -467,7 +475,7 @@ function initTags() {
     if (moveFocus) endTagBtn.focus({ preventScroll: true });
   });
 
-  endTagBtn.addEventListener('click', () => {
+  endTagBtn.addEventListener('click', event => {
     if (!tagInProgress || tagInProgress.end !== null || endTagBtn.disabled) return;
     const end = getCurrentTime();
     const duration = window.ytPlayer ? window.ytPlayer.getDuration() : video?.duration;
@@ -481,7 +489,7 @@ function initTags() {
       return;
     }
 
-    const moveFocus = document.activeElement === endTagBtn;
+    const moveFocus = moveFocusAfterMark(event, endTagBtn);
     tagInProgress.end = end;
     endTagBtn.disabled = true;
     updateDraftActions();
@@ -489,9 +497,9 @@ function initTags() {
     if (moveFocus) addIntervalBtn.focus({ preventScroll: true });
   });
 
-  addIntervalBtn.addEventListener('click', () => {
+  addIntervalBtn.addEventListener('click', event => {
     if (tagInProgress?.end == null) return;
-    const moveFocus = document.activeElement === addIntervalBtn;
+    const moveFocus = moveFocusAfterMark(event, addIntervalBtn);
     window._timelineTags.push({
       ...tagInProgress,
       label: pendingTagsFromModal.length ? [...pendingTagsFromModal] : ['9999'],
@@ -514,9 +522,9 @@ function initTags() {
     resetDraft();
   };
 
-  cancelIntervalBtn.addEventListener('click', () => {
+  cancelIntervalBtn.addEventListener('click', event => {
     if (!window.hasIntervalDraft()) return;
-    const moveFocus = document.activeElement === cancelIntervalBtn;
+    const moveFocus = moveFocusAfterMark(event, cancelIntervalBtn);
     window.discardIntervalDraft();
     if (moveFocus && !startTagBtn.disabled) startTagBtn.focus();
     updateMarkStatus('Draft canceled. Previously added intervals are unchanged.');
