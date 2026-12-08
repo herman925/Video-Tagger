@@ -301,6 +301,7 @@
   }
 
   function destroyYouTubePlayer() {
+    global.pendingYouTubeLoad = null;
     // Stop YouTube polling immediately
     if (global._ytTimeInterval) {
       clearInterval(global._ytTimeInterval);
@@ -395,6 +396,7 @@
       const moveFocus = document.activeElement === input;
       document.body.classList.add('local-media-active');
       setBenchSource(input.files[0].name, 'Local file');
+      root.core.suggestRecordingId('local', input.files[0].name);
       if (typeof global.showApp === 'function') global.showApp();
       else showPlayer();
       player.applyMediaMode?.();

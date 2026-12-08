@@ -133,7 +133,8 @@
         s.pending = null;
         show('YouTube did not confirm the seek. Check the position in the video frame.');
       }
-      if (!hadDuration && s.duration) {
+      if (!hadDuration && s.duration > 0) {
+        window.VideoTagger.core.suggestRecordingId('youtube', s.video);
         byId('start-tag-btn').disabled = false;
         if (byId('tag-remarks-input')) byId('tag-remarks-input').disabled = false;
         document.querySelectorAll('.session-language-pill').forEach(button => {
@@ -174,7 +175,7 @@
           await invoke('youtube_close', { session });
           return;
         }
-        const s = { session, seconds: 0, duration: 0, state: -1, ended: false, counter: 0, visible: false, events: new AbortController() };
+        const s = { session, video, seconds: 0, duration: 0, state: -1, ended: false, counter: 0, visible: false, events: new AbortController() };
         document.dispatchEvent(new CustomEvent('video-tagger:clear-session-request', { detail: { reason: 'desktop-youtube' } }));
         byId('video').pause();
         active = s;

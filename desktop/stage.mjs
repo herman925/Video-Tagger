@@ -12,7 +12,7 @@ const assets = [
   'css/compact-controls.css', 'css/workbench.css',
   'js/core/namespace.js', 'js/player/state.js', 'js/player/dom.js', 'js/player/timeline.js',
   'js/player/controller.js', 'js/core/utils.js', 'js/tagging/tag.js', 'js/tagging/tagsummary.js',
-  'js/tagging/export.js', 'js/tagging/save.js', 'js/core/shortcut.js', 'js/core/shortcut_help.js', 'js/core/main.js',
+  'js/tagging/xlsx.js', 'js/tagging/export.js', 'js/tagging/save.js', 'js/core/shortcut.js', 'js/core/shortcut_help.js', 'js/core/main.js',
 ];
 const read = (path) => readFile(join(root, path), 'utf8');
 const change = (html, pattern, replacement) => {
@@ -45,15 +45,10 @@ html = change(html, /<div id="video-layout" class="tagging-grid">/,
 html = change(html, /<script src="js\/tagging\/export\.js">/, '<script src="desktop-export.js"></script>\n  <script src="js/tagging/export.js">');
 html = change(html, /<link rel="stylesheet" href="css\/workbench\.css">/,
   '$&\n  <link rel="stylesheet" href="desktop.css">');
-html = change(html, /(<section class="bench-file-actions"[^>]*>[\s\S]*?)(        <\/section>)/, `$1          <div class="desktop-export" aria-label="CSV export destination">
-            <p>CSV folder: <bdi id="csv-folder">Checking…</bdi></p>
-            <div class="desktop-export-actions">
-              <button id="choose-csv-folder" type="button" class="btn-outline">Choose folder</button>
-              <button id="reset-csv-folder" type="button" class="btn-outline">Use default folder</button>
-            </div>
-            <p id="csv-status" role="status" aria-atomic="true"></p>
-          </div>
-$2`);
+html = change(html, /(<div class="spreadsheet-actions">[\s\S]*?)(\s*<\/div>)/, `$1
+                <button id="choose-csv-folder" type="button" class="btn-outline">Choose folder</button>
+                <button id="reset-csv-folder" type="button" class="btn-outline">Use default folder</button>$2`);
+html = change(html, /Your browser chooses the download location\./, 'Checking spreadsheet folder…');
 html = html.replaceAll('class="material-symbols-outlined">close<', 'aria-hidden="true">×<')
   .replaceAll('class="material-symbols-outlined">play_circle<', 'aria-hidden="true">▶<');
 // Tauri hashes the script assets; do not allow arbitrary inline scripts.
