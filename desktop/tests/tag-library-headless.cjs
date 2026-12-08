@@ -39,6 +39,15 @@ async function exercise(page, url, staged) {
   assert.ok(!await button(manage, 'Rename').isVisible());
   const row = label => rows.filter({has:page.getByText(label, {exact:true})});
   const more = label => button(row(label), 'More actions for ' + label);
+  const questionMenu = more('Question');
+  assert.equal(await questionMenu.innerText(), '⋯', 'Each row shows only an ellipsis');
+  const target = await questionMenu.boundingBox();
+  assert.ok(target.width >= 53 && target.height >= 28, 'Keep the original row menu hit area');
+  assert.equal(await questionMenu.evaluate(el => getComputedStyle(el).boxShadow), 'none');
+  assert.equal(await questionMenu.evaluate(el => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)');
+  const background = locator => locator.evaluate(el => getComputedStyle(el).backgroundColor);
+  assert.equal(await background(button(manage, 'Add tag')), await background(picker.locator('#add-tag-modal-save-btn')));
+  assert.equal(await background(button(manage, 'Done')), await background(button(manage, 'More')));
   for (const [width, height] of [[1280,880],[440,700]]) {
     await page.setViewportSize({width,height});
     const bounds = await manage.locator('.modal-dialog').boundingBox();
@@ -46,10 +55,17 @@ async function exercise(page, url, staged) {
     assert.ok(bounds && bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= width && bounds.y + bounds.height <= height);
     assert.ok(content.width <= bounds.width, 'Dialog content must not clip on its right edge');
     if (staged && process.env.VT_LIBRARY_SCREENSHOTS) {
-      await page.screenshot({path:path.join(process.env.VT_LIBRARY_SCREENSHOTS, 'manage-tags-' + width + '.png')});
+      const theme = await page.locator('html').getAttribute('data-theme');
+      const suffix = theme === 'dark' ? '-dark' : '';
+      await page.screenshot({path:path.join(process.env.VT_LIBRARY_SCREENSHOTS, 'manage-tags-' + width + suffix + '.png')});
     }
   }
-  await more('Question').click();
+  await questionMenu.press('Enter');
+  assert.ok(await button(manage, 'Rename').evaluate(el => el === document.activeElement));
+  await page.keyboard.press('Escape');
+  assert.ok(await questionMenu.evaluate(el => el === document.activeElement));
+  assert.equal(await questionMenu.getAttribute('aria-expanded'), 'false');
+  await questionMenu.press('Space');
   await more('Response').click();
   assert.equal(await button(manage, 'Rename').count(), 1);
   await button(manage, 'Rename').click();
@@ -94,10 +110,15 @@ async function exercise(page, url, staged) {
   await manage.getByRole('textbox').fill('One observation');
   await button(manage, 'Save').click();
   await row('One observation').waitFor();
-  for (const [locale, title, done] of [['zh-Hant','管理標籤','完成'],['zh-Hans','管理标签','完成'],['en','Manage tags','Done']]) {
+  for (const [locale, title, done, rowName] of [
+    ['zh-Hant','管理標籤','完成','「Reply」的更多操作'],
+    ['zh-Hans','管理标签','完成','“Reply”的更多操作'],
+    ['en','Manage tags','Done','More actions for Reply'],
+  ]) {
     await page.evaluate(value => VideoTagger.core.i18n.setLocale(value), locale);
     assert.ok(await page.getByRole('dialog',{name:title,exact:true}).isVisible());
     assert.ok(await button(manage, done).isVisible());
+    assert.equal(await button(row('Reply'), rowName).innerText(), '⋯');
   }
   await button(manage, 'Done').click();
   assert.ok(await button(picker, 'Manage tags').evaluate(el => el === document.activeElement));
@@ -128,7 +149,12 @@ async function exercise(page, url, staged) {
 }
 
 (async () => {
-  for (const staged of [false,true]) await withWorkbench(staged, (page, url) => exercise(page, url, staged));
+  for (const [staged, colorScheme] of [[false,'light'], [true,'light'], [true,'dark']]) {
+    await withWorkbench(staged, async (page, url) => {
+      await page.emulateMedia({colorScheme});
+      await exercise(page, url, staged);
+    });
+  }
   for (const channel of ['chrome', 'msedge']) {
     const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'vt-library-'));
     try {

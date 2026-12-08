@@ -80,7 +80,8 @@ window.VideoTagger.tagging.initLibraryDialog = function ({snapshot, refresh, cha
         const panel = document.createElement('div');
         panel.className = 'library-actions';
         panel.hidden = true;
-        const trigger = action('More', () => toggleMenu(trigger, panel));
+        const trigger = action('⋯', () => toggleMenu(trigger, panel));
+        trigger.className = 'library-row-more';
         ui.setAttr(trigger, 'aria-label', 'More actions for {label}', {label});
         trigger.setAttribute('aria-expanded', 'false');
         panel.append(action('Rename', () => edit(label)), action('Archive', () => apply(state => lib.archive(state, label), 'Tag archived.')));

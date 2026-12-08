@@ -17,6 +17,21 @@
 #library-list { list-style: none; margin: .55rem 0 0; padding: 0; }
 #library-list li { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: .2rem .5rem; border-top: 1px solid var(--bench-line); padding: .35rem 0; }
 #library-list .library-actions { grid-column: 1 / -1; }
+#library-list .library-row-more {
+  min-width: 3.5rem;
+  min-height: 2rem;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  color: var(--bench-muted);
+  font-size: 1.25rem;
+  line-height: 1;
+}
+#library-list .library-row-more:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  background: var(--bench-soft);
+  color: var(--bench-ink);
+}
 .library-name, .library-matches button { overflow-wrap: anywhere; }
 #library-form, #library-starters { margin: .6rem 0; }
 #library-form label { display: block; margin-bottom: .25rem; }
