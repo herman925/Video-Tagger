@@ -3,8 +3,9 @@ param(
     [Parameter(Mandatory = $true)][string]$BuildTargetDirectory
 )
 $ErrorActionPreference = 'Stop'
+$version = (Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'package.json') | ConvertFrom-Json).version
 $root = Join-Path $BuildTargetDirectory 'x86_64-pc-windows-msvc\release'
-$setup = Join-Path $root 'bundle\nsis\Video Tagger_0.1.0_x64-setup.exe'
+$setup = Join-Path $root "bundle\nsis\Video Tagger_${version}_x64-setup.exe"
 $app = Join-Path $root 'video-tagger.exe'
 $cleanup = Join-Path $root 'video-tagger-cleanup.exe'
 if (Test-Path -LiteralPath $OutDir) { throw 'Choose a new output directory.' }
@@ -18,8 +19,8 @@ if ($LASTEXITCODE -ne 0) { throw 'Could not generate dependency notices.' }
 $readme = Join-Path $PSScriptRoot 'Windows-README.txt'
 $portableReadme = Join-Path $PSScriptRoot 'portable-cleanup\Portable-README.txt'
 $zipFiles = @(
-    @{Name = 'Video-Tagger-0.1.0-Windows-x64-Installer.zip'; Files = @($setup, $readme, $notices)},
-    @{Name = 'Video-Tagger-0.1.0-Windows-x64-Portable-with-Cleanup.zip'; Files = @($app, $readme, $portableReadme, $notices, $cleanup)}
+    @{Name = "Video-Tagger-$version-Windows-x64-Installer.zip"; Files = @($setup, $readme, $notices)},
+    @{Name = "Video-Tagger-$version-Windows-x64-Portable-with-Cleanup.zip"; Files = @($app, $readme, $portableReadme, $notices, $cleanup)}
 )
 $lines = foreach ($item in $zipFiles) {
     $zip = Join-Path $out $item.Name

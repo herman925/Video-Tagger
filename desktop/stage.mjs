@@ -58,9 +58,16 @@ assert.ok(init);
 html = change(html, inline, '<script src="bench-init.js"></script>');
 assert.doesNotMatch(html, /<script(?! src="[\w./-]+"><\/script>)|(?:src|href)=["']https?:/i);
 
+const copied = [...assets, 'desktop-export.js', 'desktop-youtube.js', 'desktop.css'];
+const included = new Set([...copied, 'bench-init.js']);
+for (const [, resource] of html.matchAll(/<(?:script|link|img|source)\b[^>]*?\s(?:src|href)=["']([^"']+)["']/gi)) {
+  if (resource.startsWith('data:') || resource.startsWith('#')) continue;
+  assert.ok(included.has(resource), `Missing from desktop staging allowlist: ${resource}`);
+}
+
 // Generated output only. Clear stale assets before copying the allowlist.
 await rm(output, { recursive: true, force: true });
-for (const path of [...assets, 'desktop-export.js', 'desktop-youtube.js', 'desktop.css']) {
+for (const path of copied) {
   const to = join(output, path);
   await mkdir(dirname(to), { recursive: true });
   const from = assets.includes(path) ? path : `desktop/${path}`;
