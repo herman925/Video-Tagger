@@ -101,37 +101,66 @@
 
     <section id="video-section" class="panel">
       <section id="video-hero" aria-labelledby="opener-title">
-        <h1 id="opener-title">Open a recording or resume a session</h1>
-        <p class="opener-intro">Mark intervals with tags and remarks, then save your session or export a spreadsheet.</p>
+        <div class="opener-intro">
+          <svg class="opener-mark" viewBox="0 0 48 48" aria-hidden="true" fill="none">
+            <path d="M5 12h24l14 12-14 12H5z" fill="currentColor"/>
+            <path d="M12 22v4m5-10v16m5-12v8m5-10v12m5-8v4" stroke="var(--op-card)" stroke-width="2.5" stroke-linecap="round"/>
+          </svg>
+          <div><h1 id="opener-title">Open a recording or resume a session</h1>
+            <p>Mark intervals with tags and remarks, then save your session or export a spreadsheet.</p></div>
+        </div>
         <div class="source-options">
-          <section class="source-card">
-            <svg class="bench-icon" aria-hidden="true"><use href="#bench-folder"/></svg>
-            <h2>Open local media</h2>
+          <section id="local-dropzone" class="source-card" aria-labelledby="local-card-title">
+            <h2 id="local-card-title">Drop or browse local media</h2>
             <p>Choose a video or audio file from your device. Local recordings start in audio-only mode.</p>
-            <label class="source-file-action">
-              <span id="local-file-caption">Choose local file</span>
-              <input type="file" id="local-video-input" accept="video/*,audio/*" aria-describedby="local-media-error source-match">
-            </label>
+            <svg class="opener-art" viewBox="0 0 340 96" fill="none" aria-hidden="true">
+              <path d="M6 48h328" stroke="currentColor" opacity=".22"/>
+              <path d="M18 45v6m8-10v14m8-19v24m8-18v12m8-23v34m8-42v50m8-41v32m8-30v28m8-38v48m8-60v72m8-65v58m8-44v30m8-25v20m8-18v16m8-26v36m8-45v54m8-46v38m8-33v28m8-24v20m8-16v12m8-18v24m8-36v48m8-55v62m8-48v34m8-28v22m8-19v16m8-16v16m8-23v30m8-38v46m8-49v52m8-40v28m8-24v20m8-18v16m8-14v12m8-10v8m8-8v8" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+            </svg>
+            <div class="opener-actions">
+              <label class="source-file-action opener-primary">
+                <svg class="bench-icon" aria-hidden="true"><use href="#bench-folder"/></svg>
+                <span id="local-file-caption">Choose local file</span>
+                <input type="file" id="local-video-input" accept="video/*,audio/*" aria-describedby="local-media-error source-match">
+              </label>
+            </div>
             <p id="local-media-error" class="source-error" role="alert"></p>
           </section>
-          <form id="youtube-form" class="source-card" novalidate>
-            <svg class="bench-icon" aria-hidden="true"><use href="#bench-play"/></svg>
-            <h2>Open YouTube link</h2>
+          <form id="youtube-form" class="source-card" novalidate aria-labelledby="youtube-card-title">
+            <h2 id="youtube-card-title">Open YouTube link</h2>
             <p>Use the YouTube player to review and mark a video.</p>
-            <label for="youtube-url">YouTube URL</label>
-            <input type="url" id="youtube-url" placeholder="https://www.youtube.com/watch?v=…" aria-describedby="youtube-open-status" autocomplete="off">
-            <button type="submit" id="load-youtube-btn">Open YouTube</button>
+            <svg class="opener-art" viewBox="0 0 340 96" fill="none" aria-hidden="true">
+              <g transform="rotate(-5 170 48)">
+                <rect x="28" y="16" width="284" height="64" rx="5" fill="currentColor" opacity=".13"/>
+                <path d="M38 22h264M38 74h264" stroke="currentColor" stroke-width="4" stroke-dasharray="8 9"/>
+                <path d="M42 30h74v36H42zM132 30h75v36h-75zM223 30h75v36h-75z" fill="currentColor" opacity=".3"/>
+                <path d="m42 61 21-17 13 8 18-15 22 19v10H42zm90-4 18-18 24 17 16-10 17 12v8h-75zm91 2 15-14 15 10 24-18 21 18v11h-75z" fill="currentColor" opacity=".72"/>
+              </g>
+            </svg>
+            <div class="opener-actions opener-url">
+              <label for="youtube-url">YouTube URL</label>
+              <input type="url" id="youtube-url" placeholder="https://www.youtube.com/watch?v=…" aria-describedby="youtube-open-status" autocomplete="off">
+              <button type="submit" id="load-youtube-btn" class="opener-primary">Open YouTube</button>
+            </div>
             <p id="youtube-open-status" role="status"></p>
           </form>
-          <section class="source-card source-resume">
-            <div><h2>Resume session (.json)</h2>
-              <p>Open a saved session and reconnect its recording to continue tagging.</p></div>
+        </div>
+        <section class="source-resume" aria-label="Resume session (.json)">
+          <div class="opener-history-bar">
+            <button type="button" id="recent-toggle" aria-controls="recent-history" aria-expanded="false">
+              <span class="opener-chevron" aria-hidden="true"></span>
+              <span>Recent sessions</span><span id="recent-count"></span>
+            </button>
             <label class="source-file-action">
-              <span>Choose session file</span>
+              <span>Browse session (.json)…</span>
               <input type="file" id="session-file-input" accept=".json,application/json" aria-describedby="source-match">
             </label>
-          </section>
-        </div>
+          </div>
+          <div id="recent-history" hidden>
+            <p id="recent-empty">No recent sessions.</p>
+            <ul id="recent-list"></ul>
+          </div>
+        </section>
         <p id="source-match" role="status"></p>
         <button id="cancel-source" type="button" hidden>Cancel</button>
       </section>
@@ -308,6 +337,7 @@
   <script src="js/core/namespace.js"></script>
   <script src="js/core/messages.js"></script>
   <script src="js/core/i18n.js"></script>
+  <script src="js/core/recent-sessions.js"></script>
   <script src="js/core/source.js"></script>
   <script src="js/player/state.js"></script>
   <script src="js/player/dom.js"></script>

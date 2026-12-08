@@ -6,7 +6,7 @@ const origin = 'https://video-tagger.test';
 const fonts = require('../../fonts/manifest.json');
 const common = [
   'css/typography.css', ...fonts.flatMap(({ font, license }) => [font, license]),
-  'css/menu.css', 'js/core/menu.js',
+  'css/menu.css', 'js/core/menu.js', 'js/core/recent-sessions.js',
   'index.html', 'audioControls.js',
   'css/main.css', 'css/tagging.css', 'css/video.css', 'css/modern.css', 'css/tags.css',
   'css/tagsummary.css', 'css/shortcut_help.css', 'css/modals.css', 'css/compact-controls.css',

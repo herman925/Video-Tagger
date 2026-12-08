@@ -8,7 +8,7 @@ const output = join(root, 'desktop', 'generated');
 const fonts = JSON.parse(await readFile(join(root, 'fonts/manifest.json'), 'utf8'));
 const assets = [
   'css/typography.css', ...fonts.flatMap(({ font, license }) => [font, license]),
-  'css/menu.css', 'js/core/menu.js',
+  'css/menu.css', 'js/core/menu.js', 'js/core/recent-sessions.js',
   'audioControls.js', 'data/preset_tags.txt',
   'css/main.css', 'css/tagging.css', 'css/video.css', 'css/modern.css',
   'css/tags.css', 'css/tagsummary.css', 'css/shortcut_help.css', 'css/modals.css',

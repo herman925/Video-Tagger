@@ -45,7 +45,7 @@ function initSaveLoad() {
     saveBtn.disabled = true;
     showSaveStatus('Saving session…');
     try {
-      let destination;
+      let destination, savedHandle;
       if (window.__TAURI__?.core?.invoke) {
         destination = await window.__TAURI__.core.invoke('save_session_json', { filename, text: json, locale: document.documentElement.lang });
         if (destination === null) {
@@ -73,6 +73,7 @@ function initSaveLoad() {
           throw error;
         }
         destination = file.name;
+        savedHandle = file;
       } else {
         const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
         const link = document.createElement('a');
@@ -89,6 +90,7 @@ function initSaveLoad() {
         return;
       }
       if (typeof destination !== 'string' || !destination) throw new Error('No saved filename was confirmed.');
+      await window.VideoTagger.core.rememberSession?.(destination, savedHandle);
       if (!sameSession()) return;
       if (window.getSessionRevision() === revision) {
         window.markSaved();
