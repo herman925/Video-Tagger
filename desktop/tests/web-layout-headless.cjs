@@ -39,7 +39,7 @@ async function exercise(page, url, live) {
     await page.locator('#local-video-input').setInputFiles(process.argv[2]);
     await page.waitForFunction(() => document.querySelector('video').videoWidth > 0);
   }
-  page.once('dialog', dialog => dialog.accept('ks2.0'));
+  if (live) page.once('dialog', dialog => dialog.accept('ks2.0'));
   await page.locator('#audio-mode-toggle').click();
   const picture = live ? '#youtube-container iframe' : '#video';
   assert.equal(await page.locator('#bench-mode').textContent(), 'Video');

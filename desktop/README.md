@@ -46,7 +46,13 @@ cargo build --locked --release --manifest-path desktop/portable-cleanup/Cargo.to
 
 ZIP timestamps and compiler metadata may change across rebuilds; use the SHA256SUMS created alongside each build. The output must not already exist. The package script builds a dependency notice from the Windows Cargo graph. Review licensing rights before any wider redistribution.
 
-Desktop stages only explicitly listed assets, strips external startup requests and supplies a Windows-only YouTube entry, restricts navigation and script sources, and adds four local CSV commands. The native folder chooser does not grant extra filesystem permissions. CSV bytes are the same as the web download, including UTF-8 BOM and LF line endings. Only filenames are cleaned for Windows. JSON uses the normal WebView2 download and file chooser, separately from the CSV destination.
+Desktop stages only explicitly listed assets, strips external startup requests, supplies a Windows-only YouTube entry, and restricts navigation and script sources. Only the bundled workbench can invoke the CSV commands or the JSON Save As command. CSV bytes are the same as the web download, including UTF-8 BOM and LF line endings. Save session writes the editable JSON to the location chosen in Save As and shows the full path after the write. Load session opens a file chooser.
+
+## Headless playback test
+
+From the repository root, run `node desktop/stage.mjs`, then `node desktop/tests/youtube-inline-headless.cjs` with Playwright and Chromium installed. Set `PLAYWRIGHT_MODULE` if Playwright is outside the project. The test loads the web and staged Windows workbenches from an explicit asset list and plays a generated eight-second VP8/Opus recording. It checks both local mode switches, the playhead, saved intervals, and pending edits. The inline Windows YouTube check uses a simulated native bridge.
+
+For packaged playback checks, call `checkLocalModes(page)` from `tests/local-mode-qa.cjs` on the initial WebView2 page of each edition in a disposable Windows environment.
 
 ## Portable test
 

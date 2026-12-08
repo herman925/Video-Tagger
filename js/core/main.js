@@ -2,8 +2,10 @@
 
 const ADMIN_PASSWORD = 'ks2.0';
 let hasUnsavedChanges = false;
-window.markDirty = () => { hasUnsavedChanges = true; };
-window.markSaved = () => { hasUnsavedChanges = false; };
+let sessionRevision = 0;
+window.getSessionRevision = () => sessionRevision;
+window.markDirty = () => { sessionRevision++; hasUnsavedChanges = true; };
+window.markSaved = () => { sessionRevision++; hasUnsavedChanges = false; };
 // Warn user if they attempt to close with unsaved changes
 window.addEventListener('beforeunload', e => {
   if (!hasUnsavedChanges) return;
@@ -393,21 +395,23 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // Simple password prompt for mode switching
   const audioModeToggleBtn = document.getElementById('audio-mode-toggle');
   if (audioModeToggleBtn) {
     audioModeToggleBtn.addEventListener('click', () => {
-      const password = prompt('Enter password to switch mode:');
-      if (password === ADMIN_PASSWORD) {
-        window.mediaMode = (window.mediaMode === 'audio') ? 'video' : 'audio';
-        if (typeof window.applyMediaMode === 'function') {
-          window.applyMediaMode();
+      const readyLocalMedia = document.body.classList.contains('local-media-active') && !window.ytPlayer;
+      if (!readyLocalMedia) {
+        const password = prompt('Enter password to switch mode:');
+        if (password !== ADMIN_PASSWORD) {
+          if (password !== null) alert('Incorrect password.');
+          return;
         }
-        if (typeof window.updateAudioModeToggle === 'function') {
-          window.updateAudioModeToggle();
-        }
-      } else if (password !== null) {
-        alert('Incorrect password.');
+      }
+      window.mediaMode = (window.mediaMode === 'audio') ? 'video' : 'audio';
+      if (typeof window.applyMediaMode === 'function') {
+        window.applyMediaMode();
+      }
+      if (typeof window.updateAudioModeToggle === 'function') {
+        window.updateAudioModeToggle();
       }
     });
   }

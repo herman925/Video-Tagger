@@ -1,0 +1,6 @@
+{
+  "identifier": "local-session",
+  "description": "Only the local workbench can save a JSON session through a native Save As dialog.",
+  "webviews": ["main"],
+  "permissions": ["allow-save-session-json"]
+}

@@ -43,9 +43,10 @@ choice without moving files. Exports with the same name get a numbered suffix.
 A missing custom folder does not redirect exports to the default. The app shows
 the full saved path or an error with suggested next steps. CSV is not autosave.
 
-Use Save session and Load session for the separate JSON workflow. Load restores
-tags and metadata, not the media file itself. Save your work before going Home
-or changing media; the existing session-discard behavior has not changed.
+Use Save session to choose a location for the editable JSON file. The app shows
+the full path after saving. To resume, open the recording, then choose Load
+session and select that JSON file to restore your tags, times, and remarks.
+Save your work before going Home or changing media.
 
 The CSV directory setting lives in %APPDATA%\com.videotagger.desktop.
 WebView2 stores its local profile (including theme) under

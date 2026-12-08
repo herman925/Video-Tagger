@@ -15,14 +15,16 @@ The optional portable cleanup tool previews which app settings and WebView2 file
 
 1. Open a local video, or paste a YouTube link and select **Open** (**Open YouTube** on Windows). YouTube needs internet access and a video that allows embedding. On Windows, keep the YouTube player visible while tagging.
 
-   Local files start in audio-only mode with the picture hidden. **Switch to Video Mode** asks for a password. On Windows, **Open local media** also accepts audio files.
+   Local files start in audio-only mode with the picture hidden. In the current source, **Switch to Video Mode** and **Switch to Audio Mode** work without a password once the local file is ready. The linked Windows v0.1.0 packages predate this change. On Windows, **Open local media** also accepts audio files.
 2. Enter a **VID** (a recording ID you choose). Add any labels, languages (Cantonese, English, or Mandarin), and remarks. Go to the start of the segment and select **Mark Start** (`I`), then go to the end and select **Mark End** (`O`).
 3. In the **Tag list**, click a start or end time to jump back to it. You can edit labels and remarks there. Open **Keyboard Help** for more shortcuts.
 4. Choose **Export CSV** for a spreadsheet, or **Save session** for a JSON file you can reopen and keep editing. To resume, open the same recording first, then choose **Load session** and select the JSON file. It restores tags and recording details, but does not open the media. Save before going Home or changing recordings.
 
 CSV export needs a VID and at least one segment. Each segment gets a row with the source (local filename or YouTube link), VID, start and end times in seconds and `HH:MM:SS.mmm`, and `0`/`1` columns for each language and each label used. Empty remarks export as `9999`.
 
-The web app downloads the CSV. On Windows, it saves to `Video Tagger\Exports` in your Windows user folder by default. Use **Choose folder** to change the location. JSON session files are separate from that CSV setting.
+The web app downloads the CSV. On Windows, it saves to `Video Tagger\Exports` in your Windows user folder by default. Use **Choose folder** to change the CSV location.
+
+**Save session** opens a file picker on Windows and in browsers that support it. Choose a location for the editable JSON file. After saving, the app shows its filename or, on Windows, its full path. If your browser manages the download, check the suggested filename in your browser’s **Downloads** before closing the app.
 
 ## Run from source
 
