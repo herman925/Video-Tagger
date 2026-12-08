@@ -22,7 +22,7 @@ function initExport() {
       return;
     }
     if (!vid) {
-      alert('VID is required before exporting.');
+      alert('A Recording ID is required before exporting.');
       return;
     }
     console.log('Export process started.'); // Log export start
