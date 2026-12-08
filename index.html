@@ -202,15 +202,19 @@
 
         <section class="bench-file-actions" aria-label="File actions">
           <div class="bench-actions">
-            <button id="export-btn" type="button" class="btn-outline"><svg class="bench-icon" aria-hidden="true"><use href="#bench-export"/></svg>Export CSV</button>
-            <button id="export-xlsx-btn" type="button" class="btn-outline">Export Excel (.xlsx)</button>
+            <div class="bench-spreadsheet" role="group" aria-label="Spreadsheet export">
+              <div class="spreadsheet-actions">
+                <button id="export-btn" type="button" class="btn-outline"><svg class="bench-icon" aria-hidden="true"><use href="#bench-export"/></svg>Export CSV</button>
+                <button id="export-xlsx-btn" type="button" class="btn-outline">Export Excel (.xlsx)</button>
+              </div>
+              <p id="csv-status" class="bench-hint" role="status" aria-atomic="true">Your browser chooses the download location.</p>
+            </div>
             <div class="bench-session" role="group" aria-label="Editable JSON session">
               <span aria-hidden="true">Editable JSON</span>
               <button id="save-btn" type="button" class="btn-outline"><svg class="bench-icon" aria-hidden="true"><use href="#bench-save"/></svg>Save session</button>
               <button id="load-btn" type="button" class="btn-outline"><svg class="bench-icon" aria-hidden="true"><use href="#bench-folder"/></svg>Load session</button>
             </div>
           </div>
-          <p id="csv-status" class="bench-hint" role="status" aria-atomic="true"></p>
           <p id="session-save-status" class="bench-hint" role="status" aria-atomic="true"></p>
         </section>
 
