@@ -210,14 +210,17 @@ class GuestInput {
                     break;
                 case "youtube-status":
                     var localRoot = AutomationElement.FromHandle(main);
-                    var status = localRoot.FindFirst(TreeScope.Descendants, new OrCondition(
+                    var statusNodes = localRoot.FindAll(TreeScope.Descendants, new OrCondition(
                         new PropertyCondition(AutomationElement.AutomationIdProperty, "desktop-youtube-status"),
                         new PropertyCondition(AutomationElement.AutomationIdProperty, "desktop-youtube-open-status")));
-                    string message = status == null ? "" : status.Current.Name;
-                    if (status != null) foreach (AutomationElement s in status.FindAll(TreeScope.Descendants, Condition.TrueCondition)) message += " " + s.Current.Name;
-                    string reason = "local status unavailable";
+                    string message = "";
+                    foreach (AutomationElement status in statusNodes) {
+                        message += " " + status.Current.Name;
+                        foreach (AutomationElement s in status.FindAll(TreeScope.Descendants, Condition.TrueCondition)) message += " " + s.Current.Name;
+                    }
+                    string reason = "pending";
                     if (message.Contains("identity")) reason = "identity rejected";
-                    else if (message.Contains("connection") || message.Contains("did not load")) reason = "hosted player or provider unavailable";
+                    else if (message.Contains("connection") || message.Contains("did not load") || message.Contains("could not open")) reason = "hosted player or provider unavailable";
                     else if (message.Contains("embedded") || message.Contains("private")) reason = "embedding or viewing restricted";
                     else if (message.Contains("Play or pause")) reason = "workbench requested the inline player";
                     Console.WriteLine(reason);
