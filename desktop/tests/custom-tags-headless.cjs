@@ -41,8 +41,7 @@ async function checkTags(page, url, staged) {
       }, time);
       await byId(id).click();
     }
-    const commit = byId('add-interval-btn');
-    if (await commit.count()) await commit.click();
+    await byId('add-interval-btn').click();
   }
   async function save() {
     if (staged) {
@@ -83,15 +82,13 @@ async function checkTags(page, url, staged) {
   await input.press('Enter');
   await confirmChoices.click();
   assert.equal(await byId('open-add-tag-modal-btn').textContent(), 'Edit Tags (1)');
-  if (await draftCancel.count()) {
-    assert.ok(await draftCancel.isEnabled(), 'Done enables Cancel for a label-only draft');
-    await draftCancel.click();
-    assert.equal(await byId('open-add-tag-modal-btn').textContent(), '+ Add Tags');
-    await byId('open-add-tag-modal-btn').click();
-    assert.equal(await button(picker, '開場').count(), 0, 'cancelled label stays out of the catalog');
-    await add(picker, '開場');
-    await confirmChoices.click();
-  }
+  assert.ok(await draftCancel.isEnabled(), 'Done enables Cancel for a label-only draft');
+  await draftCancel.click();
+  assert.equal(await byId('open-add-tag-modal-btn').textContent(), '+ Add Tags');
+  await byId('open-add-tag-modal-btn').click();
+  assert.equal(await button(picker, '開場').count(), 0, 'cancelled label stays out of the catalog');
+  await add(picker, '開場');
+  await confirmChoices.click();
   await mark(0.25, 0.5);
   const session = await save();
   assert.deepEqual(session.tags.map(tag => tag.label), [['開場']]);

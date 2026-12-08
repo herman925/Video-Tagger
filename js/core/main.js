@@ -8,8 +8,8 @@ window.markDirty = () => { sessionRevision++; hasUnsavedChanges = true; };
 window.markSaved = () => { sessionRevision++; hasUnsavedChanges = false; };
 // Warn user if they attempt to close with unsaved changes
 window.addEventListener('beforeunload', e => {
-  if (!hasUnsavedChanges) return;
-  const msg = 'You have unsaved changes. Press Cancel to return and click Save to preserve your tags, or press Leave to discard changes and close.';
+  if (!hasUnsavedChanges && !window.hasIntervalDraft?.()) return;
+  const msg = 'You have unsaved changes. Add or cancel any draft before saving your session.';
   e.preventDefault();
   e.returnValue = msg;
   return msg;
@@ -100,16 +100,6 @@ document.addEventListener('DOMContentLoaded', () => {
       window.currentVID = vidInput.value.trim();
       window.markDirty();
     });
-  }
-
-  sessionLanguageButtons.forEach(btn => {
-    btn.addEventListener('click', () => {
-      window.markDirty();
-    });
-  });
-
-  if (remarksInput) {
-    remarksInput.addEventListener('input', window.markDirty);
   }
 
   // No session lock. Controls are available once a video is loaded.

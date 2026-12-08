@@ -29,6 +29,7 @@ function initSaveLoad() {
     });
 
     const revision = window.getSessionRevision();
+    const draftNotice = () => window.hasIntervalDraft?.() ? ' The interval draft is not included.' : '';
     // Loading media or JSON replaces the tags array, even for the same filename.
     const sameSession = () => window._timelineTags === tags && window.currentVideoSource === videoSource;
     const json = JSON.stringify({ videoSource: videoSource || '', vid, tags: processedTags }, null, 2);
@@ -78,7 +79,7 @@ function initSaveLoad() {
         document.body.appendChild(link);
         try {
           link.click();
-          showSaveStatus(`Download requested: ${filename}. Check your browser’s Downloads to verify it finished.`);
+          showSaveStatus(`Download requested: ${filename}. Check your browser’s Downloads to verify it finished.${draftNotice()}`);
         } finally {
           link.remove();
           setTimeout(() => URL.revokeObjectURL(url), 0);
@@ -89,9 +90,10 @@ function initSaveLoad() {
       if (!sameSession()) return;
       if (window.getSessionRevision() === revision) {
         window.markSaved();
-        showSaveStatus(`Saved session: ${destination}`);
+        const notice = draftNotice();
+        showSaveStatus(notice ? `Saved committed intervals: ${destination}.${notice}` : `Saved session: ${destination}`);
       } else {
-        showSaveStatus(`Saved earlier session snapshot: ${destination}. Newer edits are still unsaved.`);
+        showSaveStatus(`Saved earlier session snapshot: ${destination}. Newer edits are still unsaved.${draftNotice()}`);
       }
     } catch (error) {
       if (sameSession()) {
@@ -118,15 +120,28 @@ function initSaveLoad() {
         try {
           const data = JSON.parse(evt.target.result);
           if (!data.tags || !Array.isArray(data.tags)) throw new Error('Invalid session file.');
-          window._timelineTags = data.tags.map(tag => ({
-            start: typeof tag.start === 'number' ? tag.start : 0,
-            end: typeof tag.end === 'number' ? tag.end : 0,
-            label: tag.label || '9999',
-            languages: Array.isArray(tag.languages) ? tag.languages.filter(l => window.LANGUAGE_OPTIONS.includes(l)) : [],
-            remarks: tag.remarks || ''
-          }));
-          window.currentVideoSource = data.videoSource || '';
-          window.currentVID = (data.vid || '').trim();
+          const vid = data.vid ?? '';
+          const source = data.videoSource ?? '';
+          if (typeof vid !== 'string' || typeof source !== 'string') throw new Error('Invalid recording details.');
+          const tags = data.tags.map(tag => {
+            const { start, end } = tag;
+            const label = tag.label ?? '9999';
+            const remarks = tag.remarks ?? '';
+            const labels = Array.isArray(label) ? label : [label];
+            if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end < start ||
+                !labels.every(value => typeof value === 'string') || typeof remarks !== 'string') {
+              throw new Error('Invalid interval.');
+            }
+            return {
+              start, end, label: label || '9999', remarks,
+              languages: Array.isArray(tag.languages) ? tag.languages.filter(l => window.LANGUAGE_OPTIONS.includes(l)) : [],
+            };
+          });
+          // Replace both parts of the session only after the whole file is valid.
+          window.discardIntervalDraft?.();
+          window._timelineTags = tags;
+          window.currentVideoSource = source;
+          window.currentVID = vid.trim();
           const vidInput = document.getElementById('vid-input');
           if (vidInput) vidInput.value = window.currentVID;
           if (typeof window.renderTagList === 'function') window.renderTagList();

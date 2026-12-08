@@ -40,6 +40,9 @@ function initTags() {
   const video = document.getElementById('video'); // HTML5 video
   const startTagBtn = document.getElementById('start-tag-btn');
   const endTagBtn = document.getElementById('end-tag-btn');
+  const addIntervalBtn = document.getElementById('add-interval-btn');
+  const cancelIntervalBtn = document.getElementById('cancel-interval-btn');
+  const markStatus = document.getElementById('bench-mark-status');
   const openAddTagModalBtn = document.getElementById('open-add-tag-modal-btn');
   const addInitialTagsList = document.getElementById('add-initial-tags-list');
 
@@ -99,7 +102,8 @@ function initTags() {
     const activeSet = new Set(window.sessionLanguages || []);
     if (activeSet.has(lang)) activeSet.delete(lang);
     else activeSet.add(lang);
-    setSessionLanguages(Array.from(activeSet), { markDirty: true });
+    setSessionLanguages(Array.from(activeSet));
+    updateDraftActions();
   }
 
   window.getSessionLanguages = () => Array.from(window.sessionLanguages || []);
@@ -116,7 +120,7 @@ function initTags() {
 
   updateSessionLanguageButtons();
 
-  if (!startTagBtn || !endTagBtn || !tagListBody) {
+  if (!startTagBtn || !endTagBtn || !addIntervalBtn || !cancelIntervalBtn || !tagListBody) {
     console.warn('[initTags] Missing required elements:', { startTagBtn, endTagBtn, tagListBody });
     return;
   }
@@ -206,14 +210,7 @@ function initTags() {
     return reset;
   }
 
-  document.addEventListener('video-tagger:session-cleared', () => {
-    tagInProgress = null;
-    updateMarkStatus();
-    setSessionLanguages([], { markDirty: false });
-    pendingTagsFromModal = [];
-    pendingTags = [];
-    updateAddTagsButtonText();
-  });
+  document.addEventListener('video-tagger:session-cleared', () => resetDraft());
 
   function getCurrentTime() {
     if (window.ytPlayer && typeof window.ytPlayer.getCurrentTime === 'function') {
@@ -457,95 +454,126 @@ function initTags() {
     });
   }
 
-  function updateMarkStatus() {
-    const status = document.getElementById('bench-mark-status');
-    if (!status) return;
-    status.toggleAttribute('data-pending', Boolean(tagInProgress));
-    status.textContent = tagInProgress
-      ? 'Start marked at ' + formatTime(tagInProgress.start, true) + '. Seek forward, then mark end.'
-      : 'Seek to the beginning, then mark start.';
+  window.hasIntervalDraft = () => Boolean(tagInProgress || pendingTagsFromModal.length ||
+    window.sessionLanguages?.length || remarksInput?.value.trim());
+
+  function updateDraftActions() {
+    addIntervalBtn.disabled = tagInProgress?.end == null;
+    cancelIntervalBtn.disabled = !window.hasIntervalDraft();
+  }
+
+  function updateMarkStatus(message) {
+    if (!markStatus) return;
+    markStatus.toggleAttribute('data-pending', Boolean(tagInProgress));
+    markStatus.textContent = message;
+  }
+
+  function resetDraft() {
+    tagInProgress = null;
+    window.removeStartDotFromTimeline?.();
+    pendingTagsFromModal = [];
+    pendingTags = [];
+    setSessionLanguages([]);
+    updateAddTagsButtonText();
+    if (remarksInput) remarksInput.value = '';
+    updateDraftActions();
+    updateMarkStatus('Seek to the beginning, then mark start.');
   }
 
   window.renderTagList = renderTagList;
+  remarksInput?.addEventListener('input', updateDraftActions);
+
+  // A held Enter must not activate the next button after focus moves.
+  for (const button of [startTagBtn, endTagBtn, addIntervalBtn, cancelIntervalBtn]) {
+    button.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && event.repeat) event.preventDefault();
+    });
+  }
+
+  // Pointer activation returns Space to playback. Keyboard activation follows the draft controls.
+  function moveFocusAfterMark(event, button) {
+    if (document.activeElement !== button) return false;
+    if (event.detail === 0) return true;
+    button.blur();
+    return false;
+  }
 
   startTagBtn.addEventListener('click', event => {
-    // Read VID directly from input field
+    if (tagInProgress || startTagBtn.disabled) return;
     const vidField = document.getElementById('vid-input');
-    const currentVID = vidField ? vidField.value.trim() : (window.currentVID || '').trim();
-    
+    const currentVID = (vidField?.value ?? window.currentVID ?? '').trim();
     if (!currentVID) {
       alert('Please enter a VID before tagging.');
-      if (vidField) vidField.focus();
+      vidField?.focus();
       return;
     }
-    
-    // Update window.currentVID if not set
-    if (!window.currentVID && currentVID) {
-      window.currentVID = currentVID;
-    }
-    const currentTime = getCurrentTime();
-    const isReady = (video && video.duration) || window.ytPlayer;
-    if (!isReady) return;
 
-    // Keyboard and assistive activations follow the next enabled button.
-    const moveFocus = event.detail === 0 && document.activeElement === startTagBtn;
-    if (event.detail > 0 && document.activeElement === startTagBtn) startTagBtn.blur();
-    tagInProgress = { start: currentTime };
-    updateMarkStatus();
+    const start = getCurrentTime();
+    const duration = window.ytPlayer ? window.ytPlayer.getDuration() : video?.duration;
+    if (!Number.isFinite(start) || start < 0 || !(duration > 0) || start > duration) return;
+    const moveFocus = moveFocusAfterMark(event, startTagBtn);
+    tagInProgress = { start, end: null };
+    window.showStartDotOnTimeline?.(start);
+    updateMarkStatus('Start: ' + formatTime(start, true) + '. Find the end, then mark it.');
     startTagBtn.disabled = true;
     endTagBtn.disabled = false;
-    if (remarksInput) remarksInput.disabled = true;
+    updateDraftActions();
     if (moveFocus) endTagBtn.focus({ preventScroll: true });
-    if (typeof window.showStartDotOnTimeline === 'function') {
-      window.showStartDotOnTimeline(tagInProgress.start);
-    }
   });
 
   endTagBtn.addEventListener('click', event => {
-    if (!tagInProgress) return;
-    const currentTime = getCurrentTime();
-    const moveFocus = event.detail === 0 && document.activeElement === endTagBtn;
-    if (event.detail > 0 && document.activeElement === endTagBtn) endTagBtn.blur();
-
-    // Use tags from modal (array) or default to '9999'
-    let label = pendingTagsFromModal.length > 0 ? pendingTagsFromModal : ['9999'];
-    const end = currentTime;
-    const sessionLangs = Array.isArray(window.sessionLanguages) ? window.sessionLanguages.slice() : [];
-    const remarks = remarksInput ? remarksInput.value.trim() : '';
-
+    if (!tagInProgress || tagInProgress.end !== null || endTagBtn.disabled) return;
+    const end = getCurrentTime();
+    const duration = window.ytPlayer ? window.ytPlayer.getDuration() : video?.duration;
+    const startText = 'Start: ' + formatTime(tagInProgress.start, true) + '. ';
+    if (!Number.isFinite(end) || !(duration > 0) || end > duration) {
+      updateMarkStatus(startText + 'End time is unavailable. Try Mark End again.');
+      return;
+    }
     if (end < tagInProgress.start) {
-      console.warn('[tag] End time is before start time. Ignoring tag.');
-      alert('Error: End time cannot be before start time.');
-      tagInProgress = null;
-      updateMarkStatus();
-      startTagBtn.disabled = false;
-      endTagBtn.disabled = true;
-      if (remarksInput) remarksInput.disabled = false;
-      if (moveFocus) startTagBtn.focus({ preventScroll: true });
-      if (typeof window.removeStartDotFromTimeline === 'function') {
-        window.removeStartDotFromTimeline();
-      }
+      updateMarkStatus(startText + 'End cannot be before start. Seek forward and try again.');
       return;
     }
 
-    window._timelineTags.push({ start: tagInProgress.start, end, label, languages: sessionLangs, remarks });
-    tagInProgress = null;
-    updateMarkStatus();
-    // Note: Keep pendingTags so user can reuse them for next interval
-    startTagBtn.disabled = false;
+    const moveFocus = moveFocusAfterMark(event, endTagBtn);
+    tagInProgress.end = end;
     endTagBtn.disabled = true;
-    if (remarksInput) {
-      remarksInput.value = '';
-      remarksInput.disabled = false;
-    }
-    if (moveFocus) startTagBtn.focus({ preventScroll: true });
+    updateDraftActions();
+    updateMarkStatus(startText + 'End: ' + formatTime(end, true) + '. Review, then select Add Interval.');
+    if (moveFocus) addIntervalBtn.focus({ preventScroll: true });
+  });
+
+  addIntervalBtn.addEventListener('click', event => {
+    if (tagInProgress?.end == null) return;
+    const moveFocus = moveFocusAfterMark(event, addIntervalBtn);
+    window._timelineTags.push({
+      ...tagInProgress,
+      label: pendingTagsFromModal.length ? [...pendingTagsFromModal] : ['9999'],
+      languages: window.getSessionLanguages(),
+      remarks: remarksInput?.value.trim() || '',
+    });
+    resetDraft();
+    startTagBtn.disabled = document.body.classList.contains('desktop-youtube-ended');
+    if (moveFocus && !startTagBtn.disabled) startTagBtn.focus();
+    updateMarkStatus('Interval added. Seek to the next start to mark another.');
     renderTagList();
     window.updateTimelineMarkers(window._timelineTags);
     window.updateTagSummary();
     window.markDirty();
-    if (typeof window.removeStartDotFromTimeline === 'function') {
-      window.removeStartDotFromTimeline();
-    }
+  });
+
+  window.discardIntervalDraft = () => {
+    if (tagInProgress && !document.body.classList.contains('desktop-youtube-ended')) startTagBtn.disabled = false;
+    endTagBtn.disabled = true;
+    resetDraft();
+  };
+
+  cancelIntervalBtn.addEventListener('click', event => {
+    if (!window.hasIntervalDraft()) return;
+    const moveFocus = moveFocusAfterMark(event, cancelIntervalBtn);
+    window.discardIntervalDraft();
+    if (moveFocus && !startTagBtn.disabled) startTagBtn.focus();
+    updateMarkStatus('Draft canceled. Previously added intervals are unchanged.');
   });
 
   renderTagList();
@@ -618,6 +646,7 @@ function initTags() {
     addTagModalSaveBtn.addEventListener('click', () => {
       pendingTagsFromModal = [...pendingTags];
       updateAddTagsButtonText();
+      updateDraftActions();
       closeAddTagModal();
     });
   }
