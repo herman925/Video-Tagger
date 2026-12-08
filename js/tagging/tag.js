@@ -109,8 +109,12 @@ function initTags() {
     return window._timelineTags.flatMap(tag => storedLabels(tag.label));
   }
 
+  let libraryOperation = 0;
   async function updateLibrary(change) {
-    library = await lib.transaction(change);
+    const operation = ++libraryOperation;
+    const state = await lib.transaction(change);
+    // An older read may finish after a later refresh or a committed edit.
+    if (change || operation === libraryOperation) library = state;
   }
 
   function pickerLabels(selected) {
@@ -145,6 +149,7 @@ function initTags() {
   const search = document.getElementById('draft-tag-search');
   const results = document.getElementById('draft-tag-results');
   let searchRevision = 0;
+  let pickerOpening = 0;
   function clearTagSearch() {
     ++searchRevision;
     search.value = '';
@@ -232,9 +237,17 @@ function initTags() {
         ? createAction('Restore “{label}”', archived, state => lib.restore(state, archived))
         : createAction('Create “{label}”', query, state => lib.create(state, raw)));
     }
+    const focused = document.activeElement;
+    const restore = list.contains(focused) && focused.matches('button');
     list.replaceChildren(...options);
     if (raw && !options.length && problem) ui.setText(list, problem);
     list.hidden = !list.textContent;
+    if (restore) {
+      // A literal session name can have the same text as a translated command.
+      const match = options.find(option => option.dataset.tagValue === focused.dataset.tagValue &&
+        option.textContent === focused.textContent);
+      (match || input).focus({preventScroll:true});
+    }
   }
   function syncPickerAvailability() {
     search.disabled = openAddTagModalBtn.disabled = remarksInput.disabled;
@@ -770,14 +783,16 @@ function initTags() {
   }
 
   async function openPicker() {
+    const opening = ++pickerOpening;
+    const current = () => opening === pickerOpening && !addTagModal.hidden;
     clearTagSearch();
     pickerSearch.value = '';
     pickerStatus.replaceChildren();
     addTagModal.hidden = false;
     pickerSearch.focus();
     searchTags(true);
-    try { await updateLibrary(); if (!addTagModal.hidden) searchTags(true); }
-    catch (error) { tagError(pickerStatus, error); }
+    try { await updateLibrary(); if (current()) searchTags(true); }
+    catch (error) { if (current()) tagError(pickerStatus, error); }
   }
   function closePicker() {
     addTagModal.hidden = true;
@@ -786,11 +801,17 @@ function initTags() {
   const openLibrary = window.VideoTagger.tagging.initLibraryDialog({
     snapshot: () => library, refresh: updateLibrary, change: updateLibrary, compare: comparePickerLabels, reportError: tagError,
     returnToPicker() {
+      const opening = ++pickerOpening;
       ++searchRevision;
       addTagModal.hidden = false;
       pickerStatus.replaceChildren();
       searchTags(true);
       manageButton.focus({preventScroll:true});
+      return error => {
+        if (addTagModal.hidden) return;
+        searchTags(true);
+        if (error && opening === pickerOpening) tagError(pickerStatus, error);
+      };
     }
   });
   manageButton.onclick = () => { addTagModal.hidden = true; openLibrary(); };

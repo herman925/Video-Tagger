@@ -6,7 +6,7 @@ window.VideoTagger.tagging.initLibraryDialog = function ({snapshot, refresh, cha
   const form = id('form'), input = id('input'), status = id('status');
   const controls = id('controls');
   let menu, renaming, archived = false, composing = false, view = 0;
-  let closeAfterSave = false;
+  let notifyPicker, retryOnOpen = false;
 
   function closeMenu(restoreFocus = false) {
     if (!menu) return;
@@ -113,6 +113,7 @@ window.VideoTagger.tagging.initLibraryDialog = function ({snapshot, refresh, cha
     ui.setText(status, 'Updating tags…');
     status.focus({preventScroll:true});
     controls.disabled = true;
+    let failure;
     try {
       const data = prepare && await prepare();
       await change(state => editState(state, data));
@@ -120,15 +121,14 @@ window.VideoTagger.tagging.initLibraryDialog = function ({snapshot, refresh, cha
       render();
       ui.setText(status, success);
     } catch (error) {
-      closeAfterSave = false;
+      failure = error;
+      retryOnOpen = modal.hidden;
       reportError(status, error);
       if (!form.hidden) input.setAttribute('aria-invalid', 'true');
     } finally {
       controls.disabled = false;
-      if (closeAfterSave) {
-        closeAfterSave = false;
-        close();
-      } else if (document.activeElement === status) {
+      if (modal.hidden) notifyPicker?.(failure);
+      else if (document.activeElement === status) {
         const defaultFocus = archived ? id('back') : id('add');
         (form.hidden ? defaultFocus : input).focus({preventScroll:true});
       }
@@ -171,15 +171,11 @@ window.VideoTagger.tagging.initLibraryDialog = function ({snapshot, refresh, cha
   id('archived').onclick = () => { resetTools(); archived = true; render(); id('back').focus(); };
   id('back').onclick = () => { resetTools(); archived = false; render(); id('more').focus(); };
   function close() {
-    if (controls.disabled) {
-      closeAfterSave = true;
-      status.focus({preventScroll:true});
-      return;
-    }
     ++view;
-    resetTools();
+    // Keep a pending edit intact. Its result is also delivered to the visible picker.
+    if (!controls.disabled) resetTools();
     modal.hidden = true;
-    returnToPicker();
+    notifyPicker = returnToPicker();
   }
   for (const button of modal.querySelectorAll('[data-library-close]')) button.onclick = close;
   modal.addEventListener('click', event => {
@@ -197,10 +193,15 @@ window.VideoTagger.tagging.initLibraryDialog = function ({snapshot, refresh, cha
   });
   return async function open(startWithPacks = false) {
     const started = ++view;
+    modal.hidden = false;
+    if (controls.disabled || retryOnOpen) {
+      retryOnOpen = false;
+      (controls.disabled || form.hidden ? status : input).focus({preventScroll:true});
+      return;
+    }
     archived = false;
     resetTools();
     render();
-    modal.hidden = false;
     if (startWithPacks) showStarters();
     else id('add').focus();
     try {
