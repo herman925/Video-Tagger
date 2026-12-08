@@ -37,7 +37,7 @@ if ($env:VT_EDITION -eq 'installed') {
     if (!(Test-Path -LiteralPath (Join-Path $extracted 'video-tagger-cleanup.exe'))) { throw 'Portable cleanup utility missing.' }
 }
 $built = Join-Path $env:CARGO_TARGET_DIR "$target/release/video-tagger.exe"
-if ((Get-FileHash -LiteralPath $exe).Hash -ne (Get-FileHash -LiteralPath $built).Hash) { throw 'Package executable differs from build.' }
+& node (Join-Path $PSScriptRoot 'verify-payload.cjs') $built $exe $env:VT_EDITION
 $fixture = Join-Path $work 'fixture.mp4'
 if (Test-Path -LiteralPath 'desktop/tests/fixtures/known-good.mp4') {
     Copy-Item -LiteralPath 'desktop/tests/fixtures/known-good.mp4' -Destination $fixture
