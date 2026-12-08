@@ -26,7 +26,14 @@ function initRecentSessions(openRecent) {
         rows = Array.isArray(read.result) ? read.result : [];
         if (entry) {
           rows = [entry, ...rows.filter(row => row.name !== entry.name)].slice(0, 8);
-          store.put(rows, 'recent');
+          try {
+            store.put(rows, 'recent');
+          } catch (error) {
+            if (error.name !== 'DataCloneError' || !entry.handle) { tx.abort(); return; }
+            // Some browsers support file pickers without persistent handles.
+            rows[0] = {name:entry.name};
+            store.put(rows, 'recent');
+          }
         }
       };
       tx.oncomplete = () => resolve(rows);
@@ -74,10 +81,6 @@ function initRecentSessions(openRecent) {
     try {
       render(await entries(entry));
     } catch {
-      // A browser can support IndexedDB without supporting handle cloning.
-      if (entry.handle) {
-        try { render(await entries({name})); return; } catch { /* storage unavailable */ }
-      }
       unavailable();
     }
   };

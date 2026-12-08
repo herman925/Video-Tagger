@@ -148,3 +148,25 @@ test('Windows recent saves store a filename only and skip canceled saves', async
     assert.match(await rows.first().getByRole('button').innerText(), /Choose/);
   }, {channel});
 });
+
+test('a browser that cannot store the save handle keeps a filename hint and a successful save', async () => {
+  await withWorkbench(false, async (page, url) => {
+    const pageErrors = [];
+    page.on('pageerror', error => pageErrors.push(error.message));
+    await page.goto(url);
+    await page.locator('#local-video-input').setInputFiles(fixture);
+    await page.waitForFunction(() => window.currentVID === 'local-mode');
+    await page.evaluate(() => {
+      window.showSaveFilePicker = async () => ({
+        kind:'file', name:'uncloneable.json',
+        createWritable: async () => ({async write() {}, async close() {}}),
+      });
+    });
+    await page.locator('#save-btn').click();
+    await page.locator('#session-save-status').filter({hasText:/Saved session/}).waitFor();
+    await page.reload();
+    await page.locator('#recent-toggle').click();
+    await page.getByRole('button', {name:'Choose uncloneable.json'}).waitFor();
+    assert.deepEqual(pageErrors, []);
+  }, {channel});
+});
