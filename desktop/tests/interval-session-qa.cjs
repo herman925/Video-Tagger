@@ -1,0 +1,108 @@
+const assert = require('node:assert/strict');
+
+async function checkIntervalSession(page, desktop) {
+  const control = id => page.locator('#' + id);
+  const rows = page.locator('#tag-list-body tr');
+  const before = await rows.allInnerTexts();
+  const cancel = control('cancel-interval-btn');
+  const start = control('start-tag-btn');
+  const end = control('end-tag-btn');
+  const add = control('add-interval-btn');
+  const remarks = control('tag-remarks-input');
+  const unloadWarns = () => page.evaluate(() =>
+    !window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
+
+  // Stub the OS file picker and destination only. All workbench actions are real.
+  await page.evaluate(() => {
+    window.showSaveFilePicker = async () => ({
+      name: 'chosen.json',
+      createWritable: async () => ({
+        write: async text => { window.savedJson = text; },
+        close: async () => {
+          if (window.deferSave) await new Promise(resolve => { window.finishSave = resolve; });
+        },
+      }),
+    });
+  });
+
+  await start.click();
+  await end.click();
+  await cancel.press('Enter');
+  assert.deepEqual(await rows.allInnerTexts(), before);
+  assert.equal(await control('vid-input').inputValue(), 'MODE-QA');
+  assert.ok(await unloadWarns(), 'Cancel keeps unsaved committed intervals dirty');
+
+  await page.evaluate(() => { window.deferSave = true; });
+  await control('save-btn').click();
+  await page.waitForFunction(() => typeof window.finishSave === 'function');
+  await start.click();
+  await remarks.fill('Draft only');
+  await end.click();
+  await page.evaluate(() => { window.deferSave = false; window.finishSave(); });
+  await page.waitForFunction(() => !document.getElementById('save-btn').disabled);
+  assert.match(await control('session-save-status').innerText(), /chosen.json.*draft/i);
+  const saved = JSON.parse(await page.evaluate(() => window.savedJson));
+  assert.equal(saved.vid, 'MODE-QA');
+  assert.deepEqual(saved.tags.map(({start, end, remarks}) => [start, end, remarks]), [
+    [0.125, 0.25, ''], [0.375, 0.75, 'Reviewed after marking'],
+  ]);
+
+  const dialogEvent = page.waitForEvent('dialog');
+  await page.evaluate(() => { setTimeout(() => location.reload(), 0); });
+  const dialog = await dialogEvent;
+  const type = dialog.type();
+  await dialog.dismiss();
+  assert.equal(type, 'beforeunload');
+  assert.ok(await add.isEnabled());
+
+  let csv;
+  if (desktop) {
+    await control('export-btn').click();
+    csv = await page.evaluate(() => window.savedCsv);
+  } else {
+    const downloading = page.waitForEvent('download');
+    await control('export-btn').click();
+    const download = await downloading;
+    const stream = await download.createReadStream();
+    const chunks = [];
+    for await (const chunk of stream) chunks.push(chunk);
+    csv = Buffer.concat(chunks).toString('utf8');
+  }
+  assert.equal(csv.trimEnd().split('\n').length, 3);
+  assert.match(csv, /Reviewed after marking/);
+  assert.doesNotMatch(csv, /Draft only/);
+
+  await cancel.click();
+  assert.deepEqual(await rows.allInnerTexts(), before);
+  assert.equal(await unloadWarns(), false, 'Cancel after a confirmed save leaves a clean session');
+  await start.click();
+  await end.click();
+  const load = async data => {
+    const choosing = page.waitForEvent('filechooser');
+    await control('load-btn').click();
+    const dialogEvent = page.waitForEvent('dialog');
+    await (await choosing).setFiles({
+      name: 'fixture.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)),
+    });
+    const message = await dialogEvent;
+    const text = message.message();
+    await message.accept();
+    return text;
+  };
+  assert.match(await load({ tags: [], vid: 42 }), /failed/i);
+  assert.deepEqual(await rows.allInnerTexts(), before);
+  assert.ok(await add.isEnabled(), 'A failed replacement preserves the draft');
+  await control('save-btn').click();
+  assert.deepEqual(JSON.parse(await page.evaluate(() => window.savedJson)), saved);
+  assert.match(await load(saved), /session loaded/i);
+  assert.deepEqual(await rows.allInnerTexts(), before);
+  assert.ok(await start.isEnabled());
+  assert.ok(await add.isDisabled());
+  assert.ok(await cancel.isDisabled());
+  assert.equal(await unloadWarns(), false);
+  await remarks.fill('Details before marking');
+  assert.ok(await unloadWarns(), 'Unmarked details also belong to the draft');
+  await cancel.click();
+  assert.equal(await unloadWarns(), false);
+}
+module.exports = { checkIntervalSession };

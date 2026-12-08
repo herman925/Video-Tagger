@@ -170,7 +170,7 @@
               <button id="start-tag-btn" type="button" class="btn-primary" aria-keyshortcuts="I">Mark Start</button>
               <button id="end-tag-btn" type="button" class="btn-neutral" aria-keyshortcuts="O">Mark End</button>
             </div>
-            <p id="bench-mark-status" class="bench-hint" role="status">Seek to the beginning, then mark start.</p>
+            <p id="bench-mark-status" class="bench-hint" role="status" aria-atomic="true">Seek to the beginning, then mark start.</p>
             <div class="compact-controls-row">
               <div class="compact-field">
                 <label class="compact-label" for="vid-input">VID <span class="required" aria-hidden="true">*</span></label>
@@ -195,6 +195,10 @@
             <div class="control-section">
               <label for="tag-remarks-input" class="form-label">Remarks <span class="bench-hint">(optional)</span></label>
               <textarea id="tag-remarks-input" class="form-textarea" placeholder="Add a note about this interval" rows="2"></textarea>
+            </div>
+            <div class="mark-buttons">
+              <button id="add-interval-btn" type="button" class="btn-primary" disabled>Add Interval</button>
+              <button id="cancel-interval-btn" type="button" class="btn-outline" disabled>Cancel</button>
             </div>
           </section>
         </div>
@@ -365,7 +369,7 @@
 
           <!-- Tags List -->
           <div style="margin-top: 24px; color: var(--text-secondary); font-size: 14px;">
-            Selected tags will be applied when marking intervals.
+            Selected tags will be included when you choose Add Interval.
           </div>
         </div>
         <div class="modal-footer">

@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const { checkIntervalSession } = require('./interval-session-qa.cjs');
 const { checkLocalModes } = require('./local-mode-qa.cjs');
 const desktopRoot = path.join(__dirname, '../generated');
 const webRoot = path.join(__dirname, '../..');
@@ -33,6 +34,7 @@ allowAssets(webUrl, webRoot, ['js/player/youtubeController.js']);
     await page.context().route('**/*', route => {
       const file = files.get(route.request().url());
       if (!file || route.request().method() !== 'GET') return route.abort();
+      if (path.basename(file) === 'preset_tags.txt') return route.fulfill({ body: 'OEP\nCCE', contentType: 'text/plain' });
       return route.fulfill({ path: file, contentType: content[path.extname(file)] });
     });
     await page.addInitScript(() => {
@@ -48,6 +50,12 @@ allowAssets(webUrl, webRoot, ['js/player/youtubeController.js']);
           return {...fakeClock, visible:!!args.frame};
         }
         if (cmd==='youtube_control' && args.action.type==='seek') { fakeClock.seconds=args.action.seconds; fakeClock.seek=args.action.id; }
+        if (cmd === 'save_session_json') {
+          window.savedJson = args.text;
+          if (window.deferSave) await new Promise(resolve => { window.finishSave = resolve; });
+          return 'chosen.json';
+        }
+        if (cmd === 'export_csv') { window.savedCsv = args.text; return 'fixture.csv'; }
         if (cmd==='csv_folder') return '(test folder)';
         return null;
       }}};
@@ -93,6 +101,8 @@ allowAssets(webUrl, webRoot, ['js/player/youtubeController.js']);
     await page.evaluate(()=> {fakeClock.seconds=3;});
     await wait(()=>window.ytPlayer.getCurrentTime()===3);
     await page.locator('#end-tag-btn').evaluate(n=>n.click());
+    assert.equal(await page.locator('#tag-list-body tr').count(), 0, 'Mark End stages the interval for review');
+    await page.getByRole('button', { name: 'Add Interval', exact: true }).evaluate(n => n.click());
     const [tag] = await page.evaluate(()=>window._timelineTags.map(({start,end})=>({start,end})));
     assert.deepEqual(tag,{start:1,end:3});
     await page.getByRole('button',{name:/^Seek to start of interval 1:/}).evaluate(n=>n.click());
@@ -101,8 +111,10 @@ allowAssets(webUrl, webRoot, ['js/player/youtubeController.js']);
     await wait(()=>calls.includes('youtube_close'));
     assert.ok(!await page.locator('#desktop-youtube-frame').isVisible());
     await checkLocalModes(page, fixture);
+    await checkIntervalSession(page, true);
     await page.goto(webUrl);
     await checkLocalModes(page, fixture);
+    await checkIntervalSession(page, false);
     console.log(JSON.stringify({wide,stacked,tag,seek:1,modal:true,scroll:true,tooSmall:true,home:true,localModes:['staged desktop', 'web']}));
   } finally { await browser.close(); }
 })().catch(e=>{console.error(e);process.exit(1);});

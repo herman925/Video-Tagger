@@ -151,6 +151,8 @@ async function metrics(pid) {
     await seek(3.5);
     await l('#jump-time-btn').blur();
     await p.keyboard.press('o');
+    assert.equal(await l('#tag-list-body tr').count(), 0);
+    await l('#add-interval-btn').press('Enter');
     assert.equal(await l('#tag-list-body tr').count(), 1);
     evidence.localModeSwitch = 'both directions while playing and paused, with a pending interval';
     assert.equal(await l('.timeline-interval').count(), 1);

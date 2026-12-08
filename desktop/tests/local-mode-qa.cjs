@@ -58,6 +58,8 @@ async function checkLocalModes(page, fixture = path.join(__dirname, 'fixtures/lo
   await seek(0.25);
   await click('end-tag-btn');
   const rows = page.locator('#tag-list-body tr');
+  assert.equal(await rows.count(), 0);
+  await click('add-interval-btn');
   assert.equal(await rows.count(), 1);
   const committed = await rows.first().innerText();
 
@@ -91,15 +93,22 @@ async function checkLocalModes(page, fixture = path.join(__dirname, 'fixtures/lo
   assert.ok(await page.locator('#end-tag-btn').isEnabled());
   await seek(0.75);
   await click('end-tag-btn');
+  assert.equal(await rows.count(), 1);
+  await page.locator('#tag-remarks-input').fill('Reviewed after marking');
+  await seek(0.25);
+  await click('open-add-tag-modal-btn');
+  await page.locator('#add-tag-modal [data-tag-value="CCE"]').click();
+  await click('add-tag-modal-save-btn');
+  await page.locator('#add-interval-btn').dblclick();
   assert.equal(await rows.count(), 2);
   assert.equal(await rows.first().innerText(), committed);
   const second = rows.nth(1);
   const times = second.getByRole('button', { name: /^Seek to / });
   assert.equal(await times.nth(0).getAttribute('aria-label'), 'Seek to start of interval 2: 00:00:00.375');
   assert.equal(await times.nth(1).getAttribute('aria-label'), 'Seek to end of interval 2: 00:00:00.750');
-  assert.ok(await second.getByText('OEP', { exact: true }).isVisible());
+  assert.ok(await second.getByText('OEP, CCE', { exact: true }).isVisible());
   assert.ok(await second.getByText('Mandarin', { exact: true }).isVisible());
-  assert.ok(await second.getByText('Pending mode-switch note', { exact: true }).isVisible());
+  assert.ok(await second.getByText('Reviewed after marking', { exact: true }).isVisible());
 }
 
 module.exports = { checkLocalModes, switchLocalMode };
