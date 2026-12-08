@@ -4,7 +4,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const root = path.resolve(__dirname, '../..');
-const { withWorkbench } = require('./private-workbench.cjs');
+const { withWorkbench, openMenu } = require('./private-workbench.cjs');
 
 // Eight seconds of synthetic PCM silence. No files from the user's machine are opened.
 function syntheticAudio() {
@@ -17,30 +17,37 @@ function syntheticAudio() {
   return { name: 'fixture.wav', mimeType: 'audio/wav', buffer: bytes };
 }
 
+async function selectLocale(page, locale) {
+  await openMenu(page, 'view');
+  await page.locator('#interface-language').selectOption(locale);
+}
+
 async function downloadBytes(page, id) {
+  if (id !== '#save-btn') await openMenu(page, 'file');
   const download = page.waitForEvent('download');
   await page.locator(id).click();
   return fs.readFile(await (await download).path());
 }
 
 async function checkKeyboardHelp(page) {
-  for (const [locale, help, helpButton, close, youtubeHelp] of [
-    ['en', 'Keyboard Shortcuts', 'Keyboard Help', 'Close',
+  for (const [locale, help, close, youtubeHelp] of [
+    ['en', 'Keyboard Shortcuts', 'Close',
       'When the YouTube player has focus, it handles its own keys. To mark a draft, click Mark Start or Mark End beside the player in Video Tagger.'],
-    ['zh-Hant', '鍵盤快速鍵', '鍵盤操作說明', '關閉',
+    ['zh-Hant', '鍵盤快速鍵', '關閉',
       '焦點位於 YouTube 播放器時，按鍵由播放器處理。要標記片段草稿，請在 Video Tagger 按播放器旁的「標記起點」或「標記終點」。'],
-    ['zh-Hans', '键盘快捷键', '键盘操作说明', '关闭',
+    ['zh-Hans', '键盘快捷键', '关闭',
       '焦点位于 YouTube 播放器时，按键由播放器处理。要标记片段草稿，请在 Video Tagger 中点击播放器旁的“标记起点”或“标记终点”。'],
   ]) {
     const picker = page.locator('#interface-language');
-    await picker.selectOption(locale);
+    await selectLocale(page, locale);
     assert.equal(await page.locator('html').getAttribute('lang'), locale);
     await picker.focus();
     await page.keyboard.press('?');
     const dialog = page.getByRole('dialog', { name: help, exact: true });
     assert.equal(await dialog.isVisible(), false);
-    const trigger = page.getByRole('button', { name: helpButton, exact: true });
-    await trigger.focus();
+    const trigger = page.locator('#menu-help');
+    await trigger.click();
+    assert.ok(await page.getByRole('button', { name: help, exact: true }).evaluate(button => button === document.activeElement));
     await page.keyboard.press('Enter');
     assert.ok(await dialog.getByText(youtubeHelp, { exact: true }).isVisible(), `YouTube focus guidance in ${locale}`);
     const closeButtons = dialog.getByRole('button', { name: close, exact: true });
@@ -58,18 +65,17 @@ async function checkKeyboardHelp(page) {
 }
 
 async function sessionWorkflow(page) {
-  const picker = page.locator('#interface-language');
-  const dialogs = [];
-  page.on('dialog', async dialog => { dialogs.push(dialog.message()); await dialog.accept(); });
-  await picker.selectOption('zh-Hant');
-  assert.equal(await page.locator('#local-file-caption').innerText(), '選擇檔案');
+  page.on('dialog', dialog => dialog.accept());
+  await selectLocale(page, 'zh-Hant');
+  assert.equal(await page.locator('#local-file-caption').innerText(), '選擇本機檔案');
   await page.locator('#load-youtube-btn').click();
-  assert.equal(dialogs.pop(), '請輸入 YouTube 網址。');
+  assert.equal(await page.locator('#youtube-open-status').innerText(), '請輸入連至單一 YouTube 影片的 HTTPS 網址。');
   await page.locator('#local-video-input').setInputFiles(syntheticAudio());
   await page.locator('body.local-media-active').waitFor();
   assert.equal(await page.locator('[data-message="recording.id"]').innerText(), '錄製識別碼');
   assert.equal(await page.locator('#session-languages-label').innerText(), '片段語言');
   assert.equal(await page.locator('#vid-input').inputValue(), 'fixture');
+  await openMenu(page, 'file');
   await page.locator('#export-btn').click();
   assert.equal(await page.locator('#csv-status').innerText(), '沒有可匯出的標籤。');
   await page.locator('#vid-input').fill('測試-Open');
@@ -91,7 +97,7 @@ async function sessionWorkflow(page) {
   const draftSave = JSON.parse(await downloadBytes(page, '#save-btn'));
   assert.equal(draftSave.tags.length, 0);
   assert.match(await page.locator('#session-save-status').innerText(), /未包括片段草稿/);
-  await picker.selectOption('zh-Hans');
+  await selectLocale(page, 'zh-Hans');
   assert.match(await page.locator('#bench-mark-status').innerText(), /已标记起点/);
   assert.equal(await page.locator('#vid-input').inputValue(), '測試-Open');
   assert.equal(await page.locator('#tag-remarks-input').inputValue(), 'Keyboard Help');
@@ -99,7 +105,7 @@ async function sessionWorkflow(page) {
   await page.keyboard.press('ArrowRight');
   await page.waitForFunction(() => document.querySelector('video').currentTime >= 4.9);
   await page.keyboard.press('o');
-  assert.match(await page.locator('#bench-mark-status').innerText(), /添加片段/);
+  assert.equal(await page.locator('#bench-mark-status').innerText(), '草稿片段：00:00:00.000 – 00:00:05.000');
   assert.equal(await page.locator('#tag-list-body tr').count(), 0);
   await page.locator('#add-interval-btn').click();
   const row = page.locator('#tag-list-body tr');
@@ -120,7 +126,7 @@ async function sessionWorkflow(page) {
     ['zh-Hant', '播放音訊', '暫停音訊'],
     ['zh-Hans', '播放音频', '暂停音频'],
   ]) {
-    await picker.selectOption(locale);
+    await selectLocale(page, locale);
     await page.locator('#bench-capture-title').click();
     await page.keyboard.press('?');
     assert.ok(await page.locator('#shortcut-help-modal').isVisible());
@@ -158,11 +164,12 @@ async function sessionWorkflow(page) {
   }
   // Ordinary English words may also be researchers' literal tag and remark values.
   saved.tags[0].label = ['Save'];
+  await openMenu(page, 'file');
   const chooser = page.waitForEvent('filechooser');
-  await page.locator('#load-btn').click();
+  await page.locator('#menu-open-session').click();
   await (await chooser).setFiles({ name: 'fixture.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(saved)) });
   await page.locator('#tag-list-body .bench-tag-label').filter({ hasText: /^Save$/ }).waitFor();
-  await picker.selectOption('zh-Hans');
+  await selectLocale(page, 'zh-Hans');
   assert.equal(await page.locator('#tag-list-body .bench-tag-label').innerText(), 'Save');
   assert.equal(await page.locator('#tag-list-body .bench-remarks').innerText(), 'Keyboard Help');
   assert.deepEqual(JSON.parse(await downloadBytes(page, '#save-btn')), saved);
@@ -172,7 +179,7 @@ async function sessionWorkflow(page) {
     ['zh-Hant', '新增並選取', '已新增並選取：', '加入片段'],
     ['zh-Hans', '添加并选择', '已添加并选择：', '添加片段'],
   ]) {
-    await picker.selectOption(locale);
+    await selectLocale(page, locale);
     const label = 'Fixture-' + locale;
     await page.locator('#open-add-tag-modal-btn').click();
     await custom.fill(label);
@@ -201,8 +208,8 @@ async function sessionWorkflow(page) {
     // Exercise actual downloads through the supported fallback without invoking an OS picker.
     await page.addInitScript(() => { window.showSaveFilePicker = undefined; });
     await page.goto(url);
-    for (const [locale, open] of [['en', 'Open'], ['zh-Hant', '開啟'], ['zh-Hans', '打开']]) {
-      await page.locator('#interface-language').selectOption(locale);
+    for (const [locale, open] of [['en', 'Open YouTube'], ['zh-Hant', '開啟 YouTube'], ['zh-Hans', '打开 YouTube']]) {
+      await selectLocale(page, locale);
       assert.equal(await page.locator('#load-youtube-btn').innerText(), open);
     }
     await checkKeyboardHelp(page);
@@ -220,18 +227,21 @@ async function sessionWorkflow(page) {
     });
     await desktop.goto(url);
     await checkKeyboardHelp(desktop);
-    await desktop.locator('#interface-language').selectOption('zh-Hant');
+    await selectLocale(desktop, 'zh-Hant');
     assert.equal(await desktop.locator('#desktop-youtube-open').innerText(), '開啟 YouTube');
     assert.equal(await desktop.locator('#choose-csv-folder').textContent(), '選擇資料夾');
     await desktop.locator('#desktop-youtube-open').click();
     assert.equal(await desktop.locator('#desktop-youtube-open-status').innerText(), '請輸入連至單一 YouTube 影片的 HTTPS 網址。');
-    await desktop.locator('#interface-language').selectOption('zh-Hans');
+    await selectLocale(desktop, 'zh-Hans');
     assert.equal(await desktop.locator('#desktop-youtube-open-status').innerText(), '请输入指向单个 YouTube 视频的 HTTPS 网址。');
     assert.equal(await desktop.locator('#csv-status').textContent(), '电子表格文件夹：C:/fixture/Open');
     await desktop.locator('#local-video-input').setInputFiles(syntheticAudio());
+    await desktop.waitForSelector('body.local-media-active');
+    await openMenu(desktop, 'file');
     await desktop.locator('#choose-csv-folder').click();
     assert.match(await desktop.locator('#csv-status').innerText(), /无法读取或更新电子表格文件夹设置：fixture detail/);
-    await desktop.locator('#interface-language').selectOption('zh-Hant');
+    await selectLocale(desktop, 'zh-Hant');
+    await openMenu(desktop, 'file');
     assert.match(await desktop.locator('#csv-status').innerText(), /無法讀取或更新試算表資料夾設定：fixture detail/);
     console.log('PASS staged Windows controls and live status switch with simulated native bridge');
   });
@@ -248,6 +258,7 @@ async function sessionWorkflow(page) {
     await child.addInitScript(() => {
       const bridge = new EventTarget();
       bridge.postMessage = () => {};
+      window.chrome ??= {};
       window.chrome.webview = bridge;
     });
     const childPage = await child.newPage();

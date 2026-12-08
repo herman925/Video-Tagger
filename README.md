@@ -5,33 +5,41 @@ Video Tagger lets you mark the start and end of a segment in a recording and add
 ## Open Video Tagger
 
 - [Web app](https://herman925.github.io/Video-Tagger/): Open it in Chrome or Edge. No installation needed.
-- [Windows x64 prerelease (v0.1.0)](https://github.com/herman925/Video-Tagger/releases/tag/v0.1.0): Choose **Installer** for per-user setup or **Portable with Cleanup** to run without installing Video Tagger. Extract the whole ZIP, then run the setup `.exe` or, for portable, `video-tagger.exe`.
+- [Older Windows x64 prerelease (v0.1.0)](https://github.com/herman925/Video-Tagger/releases/tag/v0.1.0): Choose **Installer** for per-user setup or **Portable with Cleanup** to run without installing Video Tagger. Extract the whole ZIP, then run the setup `.exe` or, for portable, `video-tagger.exe`.
 
 Both Windows packages need the [Microsoft Edge WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). The packages are unsigned, so Windows or your organization may warn or block them. Check the ZIP against `SHA256SUMS` on the release page and follow your organization's rules.
 
 The optional portable cleanup tool previews which app settings and WebView2 files it can remove and asks you to confirm. It does not uninstall the app or wipe the whole profile. It leaves your media, spreadsheet exports, and JSON sessions in place.
 
-In the current source, the language selector in the header offers **English**, **繁體中文** and **简体中文**. You can switch languages while marking an interval. The workbench remembers your choice on this device and preserves shortcut keys, recording IDs, tags, remarks and export values. The linked Windows v0.1.0 packages predate the language selector.
+## Tag a recording in 0.1.5
 
-## Tag a recording
+These instructions describe the 0.1.5 source. The Windows v0.1.0 downloads above use an earlier interface.
 
-1. Open a local video, or paste a YouTube link and select **Open** (**Open YouTube** on Windows). YouTube needs internet access and a video that allows embedding. On Windows, keep the YouTube player visible while tagging.
+1. Select **Choose local file** for video or audio, or paste a link to one embeddable video and select **Open YouTube**. YouTube needs internet access. The **Recording ID** starts with the local filename without its last extension, or the YouTube video ID. You can edit it.
+2. In **Workbench**, the interval editor sits beside the player on wide screens, with review below. For a larger player, choose **View → Focus view**. Use **Edit draft** and **Review** as needed. Switching views keeps the recording, draft and added intervals. **View** also offers light and dark themes and remembers your interface language (English, 繁體中文 or 简体中文).
+3. Choose **Mark Start** (`I`), seek or play to the end, then choose **Mark End** (`O`). Add tags, select any spoken languages (Cantonese, English or Mandarin), and enter optional remarks. **Add Interval** commits the draft. **Cancel** clears just the draft.
+4. In **Tag list**, select either timestamp to seek. Select a row’s tags, languages or remarks to edit them, or confirm **Delete** to remove the interval. **Tag summary** shows counts by label. Both are available in **View**.
 
-   Local files start in audio-only mode with the picture hidden. In the current source, **Switch to Video Mode** and **Switch to Audio Mode** work without a password once the local file is ready. The linked Windows v0.1.0 packages predate this change. On Windows, **Open local media** also accepts audio files.
-2. Keep the suggested **Recording ID** or enter your own. Local files use the filename without its last extension. YouTube recordings use the video ID. Select **Mark Start** (`I`) and **Mark End** (`O`) to capture the endpoints. You can seek through the recording and edit labels, spoken languages (Cantonese, English, or Mandarin) and remarks before or after marking the end. Select **Add Interval** to add the draft to the tag list, or **Cancel** to discard the draft.
-3. In the **Tag list**, click a start or end time to jump back to it. You can edit labels and remarks there. Open **Keyboard Help** for more shortcuts.
-4. Choose **Export Excel (.xlsx)** for a workbook, **Export CSV** for a CSV file, or **Save session** for editable JSON. Each includes the intervals you have added. To resume, open the same recording, choose **Load session** and select the JSON file to restore the tags and recording details. Add or cancel any draft and save before going Home or changing recordings.
+Local media starts in audio-only mode. For a file with a video track, use **Switch to Video Mode** to show the picture or **Switch to Audio Mode** to hide it again without a password or reload. YouTube uses video mode on both platforms. On Windows, use the YouTube frame for play/pause, volume, mute and speed. Keep the whole frame visible while marking. You can seek from the timeline, a row timestamp, or **Playback → Jump to time**. After a seek, wait for the player to confirm the position before marking.
 
-Spreadsheet export needs a Recording ID and at least one added interval. Each interval gets a row with the source (local filename or YouTube link), VID, start and end times in seconds and `HH:MM:SS.mmm`, and `0`/`1` columns for each language and each label used. Empty remarks export as `9999`.
+Open **Help → Keyboard Shortcuts** or press `?` in the workbench. `Space` plays or pauses local media or web YouTube when the workbench has focus. On a focused button, `Space` or `Enter` activates that button. Menus, text entry (including Chinese input) and the YouTube frame handle their own keys. To mark from YouTube, move focus back to Video Tagger or click its marking buttons.
 
-In Excel workbooks, IDs, labels, and remarks are text cells. Seconds and indicator columns are numeric. The web app downloads the chosen spreadsheet. On Windows, it saves to `Video Tagger\Exports` in your Windows user folder by default. Use **Choose folder** to change the location for both formats.
+## Save, resume or change recordings
 
-**Save session** opens a file picker on Windows and in browsers that support it. Choose a location for the editable JSON file. After saving, the app shows its filename or, on Windows, its full path. If your browser manages the download, check the suggested filename in your browser’s **Downloads** before closing the app.
+Choose **Save session** beside the Recording ID, or **File → Save session (.json)**, to keep an editable copy of the recording details and added intervals. Add any draft you want to keep first. Check the filename or Windows path after saving. If the browser reports a download request, verify the file in **Downloads**. Save again if you edited the session during the write.
+
+Choose **Resume session (.json)** on the opening screen or **File → Open session (.json)…** while tagging. The app reuses a matching open recording, asks for the original local file by filename, or reconnects to the saved YouTube video by ID. If an older session has no source, choose the original recording yourself.
+
+Use **File** to open another local file, YouTube link or session. If there are unsaved changes or an interval draft, the app asks before replacing them once the new source is ready. Canceling or declining keeps the current recording, ID, intervals and draft. A failed or mismatched selection also leaves them available while you retry. Save explicitly before reloading or closing the app. The replacement prompt does not provide autosave or crash recovery.
+
+For a spreadsheet, choose **File → Export Excel (.xlsx)** or **File → Export CSV**. Both require a Recording ID and at least one added interval. Each row includes the source, VID, start and end in seconds and `HH:MM:SS.mmm`, and a `0`/`1` column for each language and each label used. Empty remarks export as `9999`. In Excel, IDs, labels and remarks are text cells. Seconds and indicators are numeric.
+
+The browser downloads the spreadsheet. On Windows the default folder is `Video Tagger\Exports` in your Windows user folder. Open **File → Choose folder** to change it for both formats.
 
 ## Run from source
 
-The web app is plain HTML, CSS, and JavaScript. From the repository root, run `python -m http.server 8000`, then visit `http://localhost:8000` in Chrome or Edge. No build step is needed. Use the [player test page](test-player.html) to check local and YouTube playback without the tagging tools or timeline. See [requirements.md](requirements.md) for the original design notes.
+The web app is plain HTML, CSS, and JavaScript. From the repository root, run `python -m http.server 8000`, then visit `http://localhost:8000` in Chrome or Edge. No build step is needed. Use the [player test page](test-player.html) to check local and YouTube playback without the tagging tools or timeline. See [requirements.md](requirements.md) for the workflow and keyboard reference.
 
 For Windows builds, see the [Windows guide on main](https://github.com/herman925/Video-Tagger/blob/main/desktop/README.md). The [guide at v0.1.0](https://github.com/herman925/Video-Tagger/blob/v0.1.0/desktop/README.md) documents the source used for the published ZIPs. The Windows app uses a [separately hosted YouTube player](https://herman925.github.io/Video-Tagger/desktop-player/v1/).
 
-The release page describes what was tested: inline YouTube tagging was tested on the shipped portable executable. Local audio was checked separately in a headless test, not on that exact executable. Setup, installed launch, uninstall, and full live isolation were not tested. The in-app player’s compliance with YouTube’s desktop client identity requirements is unconfirmed.
+For the older v0.1.0 release, inline YouTube tagging was tested on the shipped portable executable. Local audio was checked separately in a headless test, not on that exact executable. Setup, installed launch, uninstall, and full live isolation were not tested. The in-app player’s compliance with YouTube’s desktop client identity requirements is unconfirmed.

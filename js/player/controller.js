@@ -11,6 +11,7 @@
   global._ytTimeInterval = global._ytTimeInterval || null;
   global._currentObjectUrl = global._currentObjectUrl || null;
 
+  let videoElement;
   const SPEED_OPTIONS = [1, 1.5, 2, 3];
   let playbackSpeed = SPEED_OPTIONS.includes(Number(global.playbackSpeed))
     ? Number(global.playbackSpeed)
@@ -22,20 +23,44 @@
     return SPEED_OPTIONS.includes(numeric) ? numeric : 1;
   }
 
-  function syncSpeedPills(speed) {
+  function syncSpeedPills(speed, available = SPEED_OPTIONS) {
     const { speedPills } = player.getMediaElements();
     if (!Array.isArray(speedPills)) return;
     speedPills.forEach(pill => {
       const pillSpeed = Number(pill?.dataset?.speed);
       const isActive = pillSpeed === speed;
+      pill.disabled = !available.includes(pillSpeed);
       pill.classList.toggle('active', isActive);
       pill.setAttribute('aria-pressed', String(isActive));
     });
   }
 
-  function applyPlaybackSpeedInternal(speed, { updateUI = true } = {}) {
+  function availableYouTubeSpeeds() {
+    const yt = global.ytPlayer;
+    if (typeof yt?.setPlaybackRate !== 'function') return [];
+    const available = yt.getAvailablePlaybackRates?.();
+    return available?.length ? available : [1];
+  }
+
+  player.reflectYouTubeSpeed = speed => syncSpeedPills(speed, availableYouTubeSpeeds());
+
+  function applyPlaybackSpeedInternal(speed) {
     playbackSpeed = normalizeSpeed(speed);
     global.playbackSpeed = playbackSpeed;
+
+    const yt = global.ytPlayer;
+    if (yt) {
+      try {
+        const available = availableYouTubeSpeeds();
+        const [nearest] = [...available].sort((a, b) => Math.abs(a - playbackSpeed) - Math.abs(b - playbackSpeed));
+        if (nearest !== undefined) yt.setPlaybackRate(nearest);
+        syncSpeedPills(yt.getPlaybackRate?.() ?? nearest, available);
+      } catch (error) {
+        syncSpeedPills(null, []);
+        console.warn('[video.js] Unable to apply YouTube playback speed', error);
+      }
+      return;
+    }
 
     const { video } = player.getMediaElements();
     if (video) {
@@ -54,23 +79,7 @@
       }
     }
 
-    if (global.ytPlayer && typeof global.ytPlayer.setPlaybackRate === 'function') {
-      try {
-        const available = typeof global.ytPlayer.getAvailablePlaybackRates === 'function'
-          ? global.ytPlayer.getAvailablePlaybackRates()
-          : [];
-        let target = playbackSpeed;
-        if (Array.isArray(available) && available.length && !available.includes(playbackSpeed)) {
-          const sorted = available.slice().sort((a, b) => Math.abs(a - playbackSpeed) - Math.abs(b - playbackSpeed));
-          target = sorted[0] || 1;
-        }
-        global.ytPlayer.setPlaybackRate(target);
-      } catch (err) {
-        console.warn('[video.js] Unable to apply YouTube playback speed', err);
-      }
-    }
-
-    if (updateUI) syncSpeedPills(playbackSpeed);
+    syncSpeedPills(playbackSpeed);
   }
 
   function setupSpeedControls(elements) {
@@ -79,14 +88,14 @@
     speedPills.forEach(pill => {
       pill.addEventListener('click', () => {
         const speed = Number(pill.dataset.speed);
-        applyPlaybackSpeedInternal(speed, { updateUI: true });
+        applyPlaybackSpeedInternal(speed);
       });
     });
     syncSpeedPills(playbackSpeed);
   }
 
-  player.setPlaybackSpeed = (speed) => applyPlaybackSpeedInternal(speed, { updateUI: true });
-  player.applyPlaybackSpeed = () => applyPlaybackSpeedInternal(playbackSpeed, { updateUI: true });
+  player.setPlaybackSpeed = applyPlaybackSpeedInternal;
+  player.applyPlaybackSpeed = () => applyPlaybackSpeedInternal(playbackSpeed);
   global.applyPlaybackSpeed = player.applyPlaybackSpeed;
 
   function showPlayer() {
@@ -145,7 +154,7 @@
 
   global.showPlayer = showPlayer;
 
-  function attachAudioToggle(videoElement) {
+  function attachAudioToggle() {
     const { audioToggleBtn } = player.getMediaElements();
     if (!audioToggleBtn) return;
 
@@ -175,7 +184,7 @@
           if (error.name === 'AbortError' || source !== global._currentObjectUrl ||
               source !== videoElement.currentSrc || videoElement.error) return;
           const message = document.getElementById('local-playback-error');
-          ui.setText(message, 'Playback could not start. Try Play again, or use Home to open another file.');
+          ui.setText(message, 'Playback could not start. Try Play again or open another recording.');
         });
         player.updateAudioControls('toggle:video');
       } else if (videoElement?.currentSrc) {
@@ -184,6 +193,10 @@
       }
     });
 
+    player.updateAudioControls('init:controls');
+  }
+
+  function watchLocalPlayback(videoElement) {
     if (videoElement) {
       const videoEventHandler = (event) => player.updateAudioControls(`video:${event.type}`);
       ['play', 'pause', 'timeupdate', 'loadedmetadata', 'durationchange', 'ended', 'emptied', 'seeking', 'seeked', 'canplay']
@@ -195,7 +208,7 @@
     player.updateAudioControls('init:controls');
   }
 
-  function attachAudioProgressHandlers(audioProgress, audioVolume, videoElement) {
+  function attachAudioProgressHandlers(audioProgress, audioVolume) {
     if (!audioProgress && !audioVolume) return;
 
     if (audioProgress) {
@@ -300,240 +313,73 @@
     }
   }
 
-  function destroyYouTubePlayer() {
-    global.pendingYouTubeLoad = null;
-    // Stop YouTube polling immediately
-    if (global._ytTimeInterval) {
-      clearInterval(global._ytTimeInterval);
-      global._ytTimeInterval = null;
-      console.log('[video.js] Cleared YouTube polling interval');
-    }
-    
-    if (global.ytPlayer && typeof global.ytPlayer.destroy === 'function') {
-      global.ytPlayer.destroy();
-    }
+  player.releaseSource = () => {
+    clearInterval(global._ytTimeInterval);
+    global._ytTimeInterval = null;
+    global.ytPlayer?.destroy?.();
     global.ytPlayer = null;
-    
-    player.logPlayerLayout('localLoad:destroyedYouTube');
-  }
-
-  function resetObjectUrl() {
+    global.plyrInstance?.destroy?.();
+    global.plyrInstance = null;
     if (global._currentObjectUrl) {
-      try {
-        URL.revokeObjectURL(global._currentObjectUrl);
-      } catch (err) {
-        console.warn('[video.js] Failed to revoke previous object URL', err);
-      }
+      videoElement.pause();
+      videoElement.removeAttribute('src');
+      videoElement.load();
+      URL.revokeObjectURL(global._currentObjectUrl);
       global._currentObjectUrl = null;
     }
-  }
+    document.getElementById('local-playback-error')?.replaceChildren();
+    document.body.classList.remove('youtube-mode', 'youtube-unavailable', 'desktop-youtube', 'desktop-youtube-ended', 'local-media-active');
+  };
 
-  function primeLocalVideo(videoElement, file) {
-    destroyYouTubePlayer();
-    const { html5Wrapper, youtubeContainer } = player.getMediaElements();
-    if (youtubeContainer) {
-      youtubeContainer.innerHTML = '';
-      youtubeContainer.hidden = true;
-    }
-    if (html5Wrapper) {
-      html5Wrapper.hidden = false;
-      html5Wrapper.style.display = 'block';
-    }
-    if (global.plyrInstance) {
-      try {
-        global.plyrInstance.destroy();
-      } catch (err) {
-        console.warn('[video.js] Failed to destroy Plyr instance for local video', err);
-      }
-      global.plyrInstance = null;
-    }
-
-    if (videoElement) {
-      videoElement.style.display = 'block';
-      videoElement.style.width = '100%';
-      videoElement.style.height = 'auto';
-      videoElement.controls = false; // We use custom controls
-    }
-
-    resetObjectUrl();
+  player.prepareLocal = (file, signal) => new Promise((resolve, reject) => {
+    // Decode in a detached, paused element. Adopt this exact decoder after confirmation.
+    const candidate = videoElement.cloneNode(false);
+    candidate.removeAttribute('style');
+    candidate.preload = 'auto';
     const objectUrl = URL.createObjectURL(file);
-    global._currentObjectUrl = objectUrl;
-    
-    // Remove source element and set directly on video
-    const sourceEl = videoElement?.querySelector('source');
-    if (sourceEl) {
-      sourceEl.remove();
+    const clean = () => {
+      candidate.removeAttribute('src');
+      candidate.load();
+      URL.revokeObjectURL(objectUrl);
+    };
+    const abort = () => { clean(); reject(signal.reason); };
+    signal.addEventListener('abort', abort, {once:true});
+    candidate.addEventListener('error', () => reject(new Error('Invalid media')), {once:true, signal});
+    function recheck({reuse}) {
+      if ((reuse && (videoElement !== candidate || global._currentObjectUrl !== objectUrl)) ||
+          candidate.currentSrc !== objectUrl || candidate.src !== objectUrl || candidate.error ||
+          candidate.readyState < candidate.HAVE_FUTURE_DATA) {
+        throw new Error('This video could not be opened. Try another local video file.');
+      }
     }
-    
-    if (videoElement) {
-      videoElement.src = objectUrl;
-      videoElement.type = file.type || 'video/mp4';
-      videoElement.load();
-      
-      console.info('[video.js] Local video source set and load() called.', {
-        objectUrl: objectUrl,
-        videoSrc: videoElement.src,
-        fileType: file.type,
-        fileName: file.name,
-        fileSize: file.size
+    function activate() {
+      signal.removeEventListener('abort', abort);
+      videoElement.replaceWith(candidate);
+      videoElement = candidate;
+      global._currentObjectUrl = objectUrl;
+      watchLocalPlayback(candidate);
+      const playbackError = document.getElementById('local-playback-error');
+      candidate.addEventListener('playing', () => playbackError.replaceChildren());
+      candidate.addEventListener('error', () => {
+        if (candidate === videoElement && global._currentObjectUrl === objectUrl) {
+          ui.setText(playbackError, 'Playback could not continue. Save your tags or open another recording.');
+        }
       });
-      
-    }
-
-    player.updateAudioControls('localLoad:sourceAssigned');
-    player.logPlayerLayout('localLoad:sourceAssigned');
-  }
-
-  function setupLocalVideoLoading(videoElement) {
-    const input = document.getElementById('local-video-input');
-    if (!input || !videoElement) return;
-    const errorMessage = document.getElementById('local-media-error');
-    const playbackError = document.getElementById('local-playback-error');
-    const isCurrentLocalSource = () => global._currentObjectUrl && videoElement.src === global._currentObjectUrl;
-
-    videoElement.addEventListener('canplay', () => {
-      if (!isCurrentLocalSource() || !input.files.length || document.body.classList.contains('player-active')) return;
-      const moveFocus = document.activeElement === input;
       document.body.classList.add('local-media-active');
-      setBenchSource(input.files[0].name, 'Local file');
-      root.core.suggestRecordingId('local', input.files[0].name);
-      if (typeof global.showApp === 'function') global.showApp();
-      else showPlayer();
-      player.applyMediaMode?.();
-      player.applyPlaybackSpeed?.();
-      player.updateAudioControls('localLoad:videoReady');
-      if (moveFocus) document.getElementById('play-pause-btn')?.focus();
-    });
+      // Filenames are user data, even when they happen to spell a UI message.
+      document.getElementById('bench-filename').replaceChildren(document.createTextNode(file.name));
+      ui.setText(document.getElementById('bench-kind'), 'Local file');
+      global.mediaMode = 'audio';
+      global.showApp();
+      showPlayer();
+      player.applyPlaybackSpeed();
+    }
+    candidate.addEventListener('canplay', () => resolve({activate, recheck}), {once:true, signal});
+    candidate.src = objectUrl;
+    candidate.load();
+  });
 
-    videoElement.addEventListener('playing', () => {
-      if (isCurrentLocalSource()) playbackError.replaceChildren();
-    });
-
-    videoElement.addEventListener('error', () => {
-      if (!isCurrentLocalSource() || !input.files.length) return;
-      // An error after metadata is also possible. Return to the picker if it
-      // happened during loading; otherwise leave an existing session intact.
-      if (document.body.classList.contains('local-media-active')) {
-        ui.setText(playbackError, 'Playback could not continue. You can save your tags before using Home to open another file.');
-        return;
-      }
-      document.body.classList.remove('local-media-active');
-      resetObjectUrl();
-      videoElement.removeAttribute('src');
-      videoElement.load();
-      input.value = '';
-      global.currentVideoSource = '';
-      if (errorMessage) ui.setText(errorMessage, 'This video could not be opened. Try another local video file.');
-      global.markSaved?.();
-    });
-
-    input.addEventListener('change', () => {
-      const file = input.files[0];
-      if (!file) return;
-      if (errorMessage) errorMessage.replaceChildren();
-      playbackError.replaceChildren();
-      document.dispatchEvent(new CustomEvent('video-tagger:clear-session-request', { detail: { reason: 'local-load' } }));
-      global.currentVideoSource = file.name;
-      document.body.classList.remove('youtube-mode');
-      primeLocalVideo(videoElement, file);
-    });
-  }
-
-  function setBenchSource(name, kind) {
-    const filename = document.getElementById('bench-filename');
-    const sourceKind = document.getElementById('bench-kind');
-    if (kind === 'YouTube') ui.setText(filename, name);
-    else if (filename) filename.textContent = name;
-    if (sourceKind) ui.setText(sourceKind, kind);
-  }
-
-  function setupYouTubeLoading(videoElement) {
-    const loadYoutubeBtn = document.getElementById('load-youtube-btn');
-    const youtubeUrlInput = document.getElementById('youtube-url');
-    const noVideoMsg = document.getElementById('no-video-message');
-    if (!loadYoutubeBtn || !youtubeUrlInput || !videoElement) return;
-
-    loadYoutubeBtn.addEventListener('click', () => {
-      const ytUrl = youtubeUrlInput.value.trim();
-      if (!ytUrl) {
-        alert(ui.message('Please enter a YouTube URL.'));
-        return;
-      }
-      console.info('[video.js] YouTube load requested', { url: ytUrl });
-      const match = ytUrl.match(/(?:v=|youtu.be\/|embed\/)([\w-]{11})/);
-      const videoId = match ? match[1] : null;
-      if (!videoId) {
-        alert(ui.message('Invalid YouTube URL.'));
-        return;
-      }
-
-      if (typeof CustomEvent === 'function') {
-        document.dispatchEvent(new CustomEvent('video-tagger:clear-session-request', { detail: { reason: 'youtube-load', videoId } }));
-      }
-
-      if (global.plyrInstance) {
-        global.plyrInstance.destroy();
-        global.plyrInstance = null;
-      }
-
-      resetObjectUrl();
-
-      videoElement.pause();
-      const sourceToClear = videoElement.querySelector('source');
-      if (sourceToClear) sourceToClear.src = '';
-      videoElement.removeAttribute('src');
-      videoElement.load();
-      videoElement.style.display = 'none';
-
-      const { html5Wrapper, youtubeContainer, youtubePlaceholder, audioControlBar } = player.getMediaElements();
-      document.body.classList.remove('local-media-active');
-      document.body.classList.add('youtube-mode');
-      setBenchSource('YouTube video', 'YouTube');
-      if (youtubePlaceholder) {
-        youtubePlaceholder.style.display = '';
-      }
-      if (html5Wrapper) html5Wrapper.hidden = true;
-      if (youtubeContainer) {
-        youtubeContainer.innerHTML = '';
-        youtubeContainer.hidden = true;
-        youtubeContainer.style.visibility = 'hidden';
-      }
-
-      global.currentVideoSource = ytUrl;
-      if (noVideoMsg) noVideoMsg.style.display = 'none';
-
-    // Don't override mediaMode - let it stay at default (audio)
-    player.updateAudioControls('youtube:load:init');
-
-      player.logPlayerLayout(`loadYoutubeBtn:${videoId || 'pending'}`);
-      if (typeof player.applyMediaMode === 'function') {
-        player.applyMediaMode();
-      }
-      
-      // Update button text AFTER applying mode
-      if (typeof global.updateAudioModeToggle === 'function') {
-        global.updateAudioModeToggle();
-      }
-      if (audioControlBar && global.mediaMode === MEDIA_MODE.AUDIO) {
-        audioControlBar.hidden = false;
-        audioControlBar.removeAttribute('hidden');
-        audioControlBar.style.display = 'flex';
-        audioControlBar.style.visibility = 'visible';
-        audioControlBar.style.opacity = '1';
-      }
-      if (typeof global.showApp === 'function') global.showApp();
-
-      player.createYouTubePlayer(videoId);
-
-      const startTagBtn = document.getElementById('start-tag-btn');
-      const endTagBtn = document.getElementById('end-tag-btn');
-      if (startTagBtn) startTagBtn.disabled = true;
-      if (endTagBtn) endTagBtn.disabled = true;
-      if (startTagBtn) ui.setText(startTagBtn, 'Mark Start');
-    });
-  }
-
-  function setupJumpToTime(videoElement, jumpTimeInput, jumpTimeBtn) {
+  function setupJumpToTime(jumpTimeInput, jumpTimeBtn) {
     if (!jumpTimeInput) return;
 
     const jumpToTime = () => {
@@ -554,7 +400,8 @@
       console.debug('[video.js] jumpToTime', { input: inputVal, seconds: time, targetSource });
 
       if (global.ytPlayer && typeof global.ytPlayer.seekTo === 'function') {
-        global.ytPlayer.seekTo(time, true);
+        if (global.ytPlayer.seekFromWorkspace) global.ytPlayer.seekFromWorkspace(time);
+        else global.ytPlayer.seekTo(time, true);
         player.updateAudioControls('jumpToTime:youtube');
       } else if (global.plyrInstance) {
         global.plyrInstance.currentTime = time;
@@ -569,7 +416,7 @@
 
     if (jumpTimeBtn) jumpTimeBtn.addEventListener('click', jumpToTime);
     jumpTimeInput.addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter') return;
+      if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
       e.preventDefault();
       jumpToTime();
     });
@@ -593,7 +440,7 @@
   function initVideo() {
     console.log('[video.js] ===== initVideo() called =====');
     const elements = player.getMediaElements();
-    const videoElement = elements.video;
+    videoElement = elements.video;
 
     console.log('[video.js] Video element:', videoElement);
 
@@ -602,11 +449,9 @@
       player.applyPlaybackSpeed();
     }
 
-    attachAudioToggle(videoElement);
-    attachAudioProgressHandlers(elements.audioProgress, elements.audioVolume, videoElement);
-    setupLocalVideoLoading(videoElement);
-    setupYouTubeLoading(videoElement);
-    setupJumpToTime(videoElement, document.getElementById('jump-time-input'), document.getElementById('jump-time-btn'));
+    attachAudioToggle();
+    attachAudioProgressHandlers(elements.audioProgress, elements.audioVolume);
+    setupJumpToTime(document.getElementById('jump-time-input'), document.getElementById('jump-time-btn'));
     setupTimelineHooks(videoElement);
   }
 

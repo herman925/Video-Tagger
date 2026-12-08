@@ -3,14 +3,17 @@
 const path = require('node:path');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const origin = 'https://video-tagger.test';
+const fonts = require('../../fonts/manifest.json');
 const common = [
+  'css/typography.css', ...fonts.flatMap(({ font, license }) => [font, license]),
+  'css/menu.css', 'js/core/menu.js',
   'index.html', 'audioControls.js',
   'css/main.css', 'css/tagging.css', 'css/video.css', 'css/modern.css', 'css/tags.css',
   'css/tagsummary.css', 'css/shortcut_help.css', 'css/modals.css', 'css/compact-controls.css',
-  'css/workbench.css', 'js/core/namespace.js', 'js/core/messages.js', 'js/core/i18n.js', 'js/player/state.js', 'js/player/dom.js',
+  'css/opener.css', 'js/core/source.js', 'css/workbench.css', 'js/core/namespace.js', 'js/core/messages.js', 'js/core/i18n.js', 'js/player/state.js', 'js/player/dom.js',
   'js/player/timeline.js', 'js/player/controller.js', 'js/core/utils.js', 'js/tagging/tag.js',
   'js/tagging/tagsummary.js', 'js/tagging/xlsx.js', 'js/tagging/export.js', 'js/tagging/save.js',
-  'js/core/shortcut.js', 'js/core/shortcut_help.js', 'js/core/main.js',
+  'js/core/shortcut.js', 'js/core/shortcut_help.js', 'js/core/workspace.js', 'js/core/main.js',
 ];
 
 async function withWorkbench(staged, run, { channel } = {}) {
@@ -35,4 +38,18 @@ async function withWorkbench(staged, run, { channel } = {}) {
   }
 }
 
-module.exports = { withWorkbench };
+async function openMenu(page, name) {
+  const trigger = page.locator('#menu-' + name);
+  if (await trigger.getAttribute('aria-expanded') === 'false') await trigger.click();
+}
+
+async function openSourcePicker(page, kind) {
+  await openMenu(page, 'file');
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.locator(`[data-open-source="${kind}"]`).click(),
+  ]);
+  return chooser;
+}
+
+module.exports = { withWorkbench, openMenu, openSourcePicker };

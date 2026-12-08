@@ -1,141 +1,54 @@
-# Video Tagger Web App - Requirements & Workflow
+# Video Tagger — requirements and workflow for 0.1.5
 
-## 1. Overview
-A browser-based interval tagging tool for timestamp coding, tag management, and summary reporting. Supports local files and YouTube playback with optional dark/light themes. When no video stream is available, the player defaults to audio-only playback with a "No Video" placeholder. Built with HTML, CSS, JavaScript, Plyr (HTML5 player), and the YouTube IFrame API (when applicable).
+## Open or resume a recording
 
----
+Use **Choose local file** for video or audio, **Open YouTube** for an HTTPS link to one embeddable video, or **Resume session (.json)** for a saved session. In the workspace, **File** offers the same three routes. The Recording ID defaults to the filename without its final extension or the YouTube video ID. You can edit it before marking, saving or exporting.
 
-## 2. Visual Mockup
+Opening JSON restores the saved ID and added intervals after the recording matches. A local session matches by filename, including the extension. YouTube matches by video ID across supported link formats. If the matching recording is already open, the app reuses it. Otherwise, choose the named local file or let the app reopen the saved YouTube video. For older JSON without a source, choose the original recording.
 
-```
-+---------------------------------------------------------------+
-|                        Video Tagger App                       |
-+---------------------------------------------------------------+
-|  Hero Screen (initial)                                         |
-|  +---------------------------+--------------------------------+|
-|  |  Video Tagger                      [☀️/🌙] [?] [Admin] |
-|  |  [Load Local Video]  or  [YouTube URL ][Open]               |
-|  |  "Please load a local video file or enter a YouTube link." |
-|  +------------------------------------------------------------+|
-+---------------------------------------------------------------+
-|  Main Workspace (after video loads)                           |
-+---------------------------------------------------------------+
-|  +---------------------------+  +---------------------------+ |
-|  |        Media Player       |  |        Sidebar            | |
-|  |   (Plyr video / audio-only|  | +-----------------------+ | |
-|  |    with "No Video" art)   |  | | Tag List              | | |
-|  |   Timeline ruler w/ dots  |  | | Tag List              | | |
-|  |   Timeline intervals      |  | | Start | End | Lang | Tag | Remarks | 🗑 | |
-|  +---------------------------+  | +-----------------------+ | |
-|  | Metadata Panel            |  | | Tag Summary (freq)    | | |
-|  | VID* [___________]        |  | +-----------------------+ | |
-|  |                           |  | +-----------------------+ | |
-|  | ⏱ Jump to Time [HH:MM:SS] |  |                               |
-|  | 🏷 Tag Label [_________]   |  |                               |
-|  | 🌐 Language [☐C] [☐E] [☐M]|  |                               |
-|  | 📝 Tag Remarks (optional) |  |                               |
-|  |     [______________]      |  |                               |
-|  | [Mark Start]  [Mark End]  |  |                               |
-|  +---------------------------+  +---------------------------+ |
-```
+If an active session has unsaved ID or interval changes, or a draft (marked time, selected tags or languages, or remarks), replacing it requires confirmation. This covers opening local media, a YouTube link, or JSON, including JSON for the current recording. The prompt appears once the replacement is ready. Canceling the chooser, declining replacement, a mismatch, invalid JSON or a media load failure preserves the current source, ID, interval rows and draft. Confirming replacement discards those unsaved changes. After an error, retry or select **Cancel** to return.
 
----
+## Workbench, Focus and playback
 
-## 3. Keyboard Shortcuts
+**View → Workbench** places the editor beside the player on wide screens and review below. **View → Focus view** gives the player more room. **Edit draft** expands the compact editor and **Review** opens the list or summary below the player. Changing views preserves playback and edits. **View** also contains the theme and interface language (English, Traditional Chinese and Simplified Chinese).
 
-| Key Combination         | Action                                   |
-|------------------------|------------------------------------------|
-| Left Arrow             | Jump backward 5 seconds                  |
-| Right Arrow            | Jump forward 5 seconds                   |
-| Alt + Left Arrow       | Jump backward 1 second                   |
-| Alt + Right Arrow      | Jump forward 1 second                    |
-| Ctrl + Left Arrow      | Jump backward 30 seconds                 |
-| Ctrl + Right Arrow     | Jump forward 30 seconds                  |
-| Space Bar              | Play/Pause                               |
-| I                      | Mark the draft start                     |
-| O                      | Mark the draft end                       |
-| ?                      | Toggle shortcut help modal               |
+Local media starts in audio-only mode. For a ready file with a video track, **Switch to Video Mode** shows the picture and **Switch to Audio Mode** hides it, keeping position, play/pause state and tags. YouTube stays in video mode on web and Windows.
 
----
+**Playback** offers play/pause, jump, speed, volume and mute where the player supports them. **Jump to time** focuses a field accepting seconds, `MM:SS.mmm` or `HH:MM:SS.mmm`. Press `Enter` or choose **Go**. On Windows YouTube, use the official frame for play/pause, speed, volume and mute. Jump, timeline and row timestamps can seek from Video Tagger. Keep the full frame visible and wait for a seek to be confirmed before marking. If the frame becomes hidden, covered or too small, show it again and resume playback in the frame.
 
-## 4. Tag Management Mechanics
+## Capture and review
 
-- **Interval tagging flow**
-  - `Mark Start` starts a draft and shows its captured start time in the capture panel.
-  - `Mark End` captures the end without adding a row. Seeking does not change either endpoint. An end before the start leaves the draft intact.
-  - `Add Interval` commits the draft and updates the tag list, timeline and summary; `Cancel` clears only the draft.
-  - Buttons are gated until a video is loaded (start) and start is captured (end).
-- **Tag List**
-  - Columns: Start, End, Language, Tag label, Remarks, Actions.
-  - Clicking start/end timestamps seeks the player (local Plyr or YouTube) with millisecond formatting `HH:MM:SS.mmm`.
-  - Languages, labels, and per-tag remarks are inline editable; edits update chips, timeline intervals, summary, and export data instantly.
-  - Delete button removes a tag and immediately refreshes markers and summary.
-- **Tag entry form**
-  - Tag label input captures the descriptive name for each interval (defaults to `9999` when blank).
-  - Language multi-select (Cantonese, English, Mandarin) captures one or more languages per tag; stored in colon-separated format (e.g., `Cantonese:English`).
-  - Remarks input captures optional per-interval notes; stored alongside each tag and shown in the list/export.
-- **Timeline**
-  - Displays a ruler with adaptive tick marks and colored interval bars (minimum visual width enforced).
-  - Active start markers highlight with a temporary dot.
-  - Clicking an interval seeks to its start; overlapping intervals surface a context menu to choose the target tag.
-- **Navigation aids**
-  - Jump-to-time input accepts `HH:MM:SS.mmm`, `MM:SS.mmm`, or raw seconds and supports Plyr or YouTube seeking.
-  - Keyboard shortcuts operate when focus is outside editable fields.
-- **Tag Summary**
-  - Always visible in the sidebar and reflects live frequency counts sorted descending.
-- **Session actions**
-  - Export creates a CSV including video source, start/end seconds, formatted timestamps, and tag labels.
-  - Save stores recording data and added intervals only; CSV also excludes drafts. Load restores both tags and timeline markers.
-- **Metadata fields**
-  - VID (video identifier) is required prior to export/save; UI validates presence and repeats the value for every exported row.
-  - Select any combination of Cantonese, English, and Mandarin for each interval. The corresponding export columns use `1` for each selected language and `0` for each unselected language.
-  - Remarks are optional per-tag notes entered alongside each interval and exported on the corresponding tag row.
-- **Playback mode**
-  - Local recordings start in audio-only mode. Once ready, switch between audio-only and video without a password, reloading the file, changing the playback position or play/pause state, or losing tags or pending edits.
-  - The web YouTube mode switch still asks for a password. Windows inline YouTube stays video-only.
+1. With a ready recording and a Recording ID, select **Mark Start**, then play or seek and select **Mark End**. Seeking keeps captured times fixed. If the end precedes the start, seek forward and mark the end again.
+2. Use **Browse tags** to select several tags from the full list, or **Find or create a tag** to search or create a Chinese or English tag inline. Select any combination of Cantonese, English and Mandarin, and enter optional remarks. **Add Interval** commits the completed draft to the list, timeline and summary. **Cancel** clears the draft.
+3. Select **Tag list** to see the interval count and rows. Each row has separate start and end buttons for seeking. Its tags, languages and remarks open their respective editors. Deleting a row requires confirmation. On the timeline, select an interval to seek to its start. Where intervals overlap, choose the one you want.
+4. Select **Tag summary** for label counts in descending frequency. An unlabeled interval counts as `9999`. The list and summary are separate review tabs, also available under **View**.
 
----
+## Keyboard and focus
 
-## 5. User Workflow Example
-1. Load video or continue with audio-only playback (default shows "No Video" artwork until a stream is supplied).
-2. To show the picture for a ready local recording, select **Switch to Video Mode**. Select **Switch to Audio Mode** to hide it again.
-3. Enter the required VID for the session.
-4. Watch/listen and navigate with controls or shortcuts, pausing as needed.
-5. For each interval, choose applicable language(s) (Cantonese, English, Mandarin), enter optional tag label text (default `9999`), and any per-interval remark, then press `Mark Start` or `I` to begin capturing.
-6. Resume playback and press `Mark End` or `O` to capture the end. Review and edit the draft as needed, then choose `Add Interval` to update the list, timeline and summary.
-7. Click timeline intervals or tag rows to revisit segments; use jump input for direct positioning.
-8. Edit languages, labels, or remarks inline, delete mistakes, export CSV, or save/load JSON sessions as needed.
-9. Confirm VID is present before exporting (required); per-tag language selections and remarks remain optional but stored per row.
----
+| Where focus is | Keys and action |
+| --- | --- |
+| Menu button | Use `Tab` to reach the menus. Left/Right moves between menus. `Enter`, `Space` or Down opens one. Up/Down moves between command buttons. `Escape` closes the menu and returns focus to its button. |
+| Workbench | `I` marks start and `O` marks end. `Space` plays or pauses where supported. Left/Right seeks 5 seconds, Alt + Left/Right seeks 1 second and Ctrl + Left/Right seeks 30 seconds. |
+| Focused action button | `Enter` or `Space` activates the button. Keyboard activation of Mark Start moves focus to Mark End, then to Add Interval after marking the end. Adding or canceling this way returns focus to Mark Start. |
+| Review tab | Left/Right switches list and summary. Home/End selects the first/last tab. In Focus view, opening **Review** focuses the selected tab. Escape from the review panel returns focus to **Review**. |
+| Help | Choose **Help → Keyboard Shortcuts** or press `?` on the workbench. `Tab` stays in the dialog. `Escape` closes it and restores focus. |
 
-## 6. Accessibility & Usability
-- Keyboard navigation for all primary controls (buttons, timeline intervals, table rows).
-- Responsive layout optimized for desktop and widescreen split view.
-- Shortcut help modal accessible via `?`, duplicate `?` buttons, and `Esc` to close.
+Text fields, selectors, IME composition, open menus and dialogs keep their own keys. The YouTube frame also handles its own keys. Move focus back to Video Tagger for marking shortcuts or activate its marking buttons directly.
 
----
+## Session files and spreadsheets
 
-## 7. Technical Notes
-- Local playback uses the HTML5 `<video>` element wrapped with Plyr; when only audio is supplied (or no video track exists), Plyr presents an audio player with a "No Video" placeholder panel unless the admin toggle forces video mode.
-- YouTube playback uses the YouTube IFrame API and shares the same tagging/timeline flows.
-- `window.showApp()` transitions UI sections once a video source is ready.
-- `_timelineTags` stores interval data shared across modules (`tag.js`, `player/controller.js`, `tagsummary.js`).
-- All time navigation and tagging is millisecond-accurate across local and YouTube players.
-- Modern Chromium-based browsers are primary targets; fallback to native video methods when Plyr is unavailable.
-- Each CSV row represents one added interval. The fixed columns start with `Video Source`, `VID`, `Start (s)`, `End (s)`, `Start (HH:MM:SS.mmm)`, `End (HH:MM:SS.mmm)`, `Cantonese`, `English`, and `Mandarin`. One column per tag used follows, sorted by label, with `Remarks` last. Each language and tag column contains `1` if selected for that interval and `0` otherwise. Blank remarks export as `9999`. Export requires a VID.
-- Saved JSON structure to include new metadata: `{ videoSource, vid, tags: [{ start, end, label, languages, remarks }] }`, where `languages` is an array of the selected values (Cantonese, English, Mandarin) and `remarks` is optional per tag.
+**Save session** beside the Recording ID or **File → Save session (.json)** writes `videoSource`, `vid` and added `tags` (start, end, label, languages and remarks). Add a draft first to include it. The status beside the ID distinguishes a new, saved or edited session and flags a draft. A confirmed write shows the saved filename or Windows path. Canceling or failing to save keeps edits unsaved. A browser-managed download reports a request only. Verify it in Downloads. Edits made during a save require another save.
 
----
+The replacement check runs when you open another recording or session. The browser can warn on navigation or close. Save explicitly before reloading or quitting, including on Windows. Automatic session saving, draft recovery after a crash and guaranteed protection on exit are outside the replacement check.
 
-## 8. (Optional) Advanced Features
+**File → Export CSV** and **File → Export Excel (.xlsx)** require a Recording ID and at least one added interval. Each row starts with `Video Source`, `VID`, start/end seconds and formatted timestamps, followed by Cantonese, English and Mandarin, then one column per used tag sorted by label, and finally `Remarks`. Language and tag indicators are 0 or 1. Blank remarks export as `9999`. Spreadsheet exports leave session save status unchanged. Windows shows the export path under **File**. **Choose folder** and **Use default folder** apply to both formats.
+
+## Technical notes
+
+Local playback uses HTML5 media with Plyr or native controls. Web YouTube uses the IFrame API and Windows embeds the hosted player in WebView2. The timeline and summary share the added interval data in `_timelineTags`. Timestamps are displayed to milliseconds. Chrome and Edge are the primary browser targets.
+
+## Optional advanced features
+
 - Drag markers to adjust timestamp
 - Filter/search tags
 - Multi-user collaboration
-
----
-
-This document captures the current requirements and workflow for the Video Tagger App, reflecting the hero onboarding screen, theme toggles, interval tagging flow, and shared session management.
-
----
-
-This document captures the full requirements and user interaction workflow for the Video Tagger App as discussed, including all recent enhancements for ms-accurate tagging, navigation, and default tag label behavior.

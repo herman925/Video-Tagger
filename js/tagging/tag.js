@@ -36,7 +36,7 @@ function initTags() {
   const tagListBody = document.getElementById('tag-list-body');
   const remarksInput = document.getElementById('tag-remarks-input');
   const sessionLanguageButtons = Array.from(document.querySelectorAll('.session-language-pill'));
-  const video = document.getElementById('video'); // HTML5 video
+  const localVideo = () => document.getElementById('video');
   const startTagBtn = document.getElementById('start-tag-btn');
   const endTagBtn = document.getElementById('end-tag-btn');
   const addIntervalBtn = document.getElementById('add-interval-btn');
@@ -140,8 +140,7 @@ function initTags() {
     return presetTagsRequest;
   }
 
-  function renderPicker(list, selected, toggle) {
-    if (!list) return;
+  function pickerLabels(selected) {
     const keys = new Set();
     const labels = new Set(selected);
     selected.forEach(label => keys.add(tagNameKey(label)));
@@ -154,7 +153,12 @@ function initTags() {
       keys.add(key);
     }
     // Total tie-breaker keeps equivalent spellings stable independently of insertion order.
-    const sorted = [...labels].sort(comparePickerLabels);
+    return [...labels].sort(comparePickerLabels);
+  }
+
+  function renderPicker(list, selected, toggle) {
+    if (!list) return;
+    const sorted = pickerLabels(selected);
     list.replaceChildren(...sorted.map(label => {
       const pill = createTagPill(label, selected.has(label), () => {
         const active = pill.classList.toggle("active");
@@ -164,6 +168,59 @@ function initTags() {
       return pill;
     }));
   }
+
+  const search = document.getElementById('draft-tag-search');
+  const results = document.getElementById('draft-tag-results');
+  function clearTagSearch() {
+    search.value = '';
+    results.replaceChildren();
+    results.hidden = true;
+  }
+  function searchTags() {
+    const query = search.value.trim();
+    if (!query) return clearTagSearch();
+    const key = tagNameKey(query);
+    const labels = pickerLabels(new Set(pendingTagsFromModal));
+    const matches = labels.filter(label => tagNameKey(label).includes(key)).slice(0, 6);
+    const choices = matches.map(label => createTagPill(label, pendingTagsFromModal.includes(label), () => {
+      if (pendingTagsFromModal.includes(label)) pendingTagsFromModal = pendingTagsFromModal.filter(value => value !== label);
+      else pendingTagsFromModal.push(label);
+      finishTagSearch();
+    }));
+    const problem = customTagProblem(query);
+    if (!labels.some(label => tagNameKey(label) === key) && !problem) {
+      const create = createTagPill(query, false, () => { pendingTagsFromModal.push(query); finishTagSearch(); });
+      ui.setText(create, 'Create “{label}”', {label: query});
+      choices.push(create);
+    }
+    results.replaceChildren(...choices);
+    if (!choices.length && problem) ui.setText(results, problem);
+    results.hidden = !results.textContent;
+  }
+  // Both the inline picker and the dialog follow the same player readiness signal as remarks.
+  function syncPickerAvailability() {
+    search.disabled = openAddTagModalBtn.disabled = remarksInput.disabled;
+    if (search.disabled) clearTagSearch();
+  }
+  new MutationObserver(syncPickerAvailability).observe(remarksInput, {attributes:true, attributeFilter:['disabled']});
+  syncPickerAvailability();
+
+  function finishTagSearch() {
+    clearTagSearch();
+    updateAddTagsButtonText();
+    updateDraftActions();
+    search.focus({preventScroll: true});
+  }
+  search.addEventListener('input', searchTags);
+  search.addEventListener('focus', () => { loadPresetTags().then(() => { if (search.value) searchTags(); }); });
+  search.addEventListener('keydown', event => {
+    if (event.isComposing || event.keyCode === 229) return;
+    if (event.key === 'Escape') clearTagSearch();
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      results.querySelector('button')?.focus();
+    }
+  });
 
   function customTagForm(id, getSelection, select) {
     const form = document.getElementById(id + "-custom-tag-form");
@@ -204,10 +261,11 @@ function initTags() {
   document.addEventListener('video-tagger:session-cleared', () => resetDraft());
 
   function getCurrentTime() {
+    if (!recordingClockAvailable()) return NaN;
     if (window.ytPlayer && typeof window.ytPlayer.getCurrentTime === 'function') {
       return window.ytPlayer.getCurrentTime();
-    } else if (video) {
-      return video.currentTime;
+    } else if (localVideo()) {
+      return localVideo().currentTime;
     }
     return 0;
   }
@@ -215,8 +273,8 @@ function initTags() {
   function seekPlayer(time) {
     if (window.ytPlayer && typeof window.ytPlayer.seekTo === 'function') {
       (window.ytPlayer.seekFromWorkspace || window.ytPlayer.seekTo).call(window.ytPlayer, time, true);
-    } else if (video) {
-      video.currentTime = time;
+    } else if (localVideo()) {
+      localVideo().currentTime = time;
     }
   }
 
@@ -288,7 +346,7 @@ function initTags() {
   remarksCloseEls.forEach(el => el.addEventListener('click', closeRemarksModal));
   if (remarksModal) {
     remarksModal.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') closeRemarksModal();
+      if (e.key === 'Escape' && !e.isComposing && e.keyCode !== 229) closeRemarksModal();
     });
   }
 
@@ -368,6 +426,61 @@ function initTags() {
     if (event.key === "Escape" && !event.isComposing && event.keyCode !== 229) closeTagLabelModal();
   });
 
+  const languageModal = document.getElementById('language-modal');
+  const languageOptions = Array.from(languageModal.querySelectorAll('[data-language]'));
+  let editingLanguageTag = null;
+  function openLanguageModal(tag, index) {
+    editingLanguageTag = tag;
+    returnToRow = index;
+    for (const option of languageOptions) {
+      option.setAttribute('aria-pressed', String(tag.languages?.includes(option.dataset.language) || false));
+    }
+    languageModal.hidden = false;
+    languageOptions[0].focus();
+  }
+  function closeLanguages() {
+    languageModal.hidden = true;
+    editingLanguageTag = null;
+    restoreRowFocus('.bench-languages');
+  }
+  languageOptions.forEach(button => button.addEventListener('click', () => {
+    button.setAttribute('aria-pressed', String(button.getAttribute('aria-pressed') !== 'true'));
+  }));
+  languageModal.querySelectorAll('[data-language-close]').forEach(button => button.addEventListener('click', closeLanguages));
+  languageModal.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !event.isComposing && event.keyCode !== 229) closeLanguages();
+  });
+  document.getElementById('language-save-btn').addEventListener('click', () => {
+    if (window._timelineTags.includes(editingLanguageTag)) {
+      const selected = languageOptions.filter(button => button.getAttribute('aria-pressed') === 'true').map(button => button.dataset.language);
+      if (LANGUAGE_OPTIONS.some(lang => Boolean(editingLanguageTag.languages?.includes(lang)) !== selected.includes(lang))) {
+        const previous = editingLanguageTag.languages || [];
+        editingLanguageTag.languages = previous.filter(lang => !LANGUAGE_OPTIONS.includes(lang) || selected.includes(lang))
+          .concat(selected.filter(lang => !previous.includes(lang)));
+        window.markDirty();
+        renderTagRows();
+      }
+    }
+    closeLanguages();
+  });
+
+  // Contain keyboard navigation in the four interval dialogs.
+  for (const modal of [remarksModal, tagLabelModal, languageModal, addTagModal]) {
+    modal.addEventListener('keydown', event => {
+      if (event.key !== 'Tab' || event.isComposing) return;
+      const items = [...modal.querySelectorAll('button:enabled, textarea:enabled, input:enabled')]
+        .filter(el => el.getClientRects().length);
+      const first = items[0], last = items.at(-1);
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    });
+  }
+
   function renderTagList() {
     if (pickerSession !== window._timelineTags) {
       pickerSession = window._timelineTags;
@@ -384,8 +497,10 @@ function initTags() {
     const count = document.getElementById('bench-tag-count');
     const empty = document.getElementById('bench-tag-empty');
     if (count) ui.setText(count, sortedTags.length === 1 ? '{count} interval' : '{count} intervals', { count: sortedTags.length });
+    ui.setText(document.getElementById('review-toggle'), 'Review ({count})', {count: sortedTags.length});
     if (empty) empty.hidden = sortedTags.length > 0;
-    document.getElementById('bench-summary')?.toggleAttribute('hidden', !sortedTags.length);
+    document.getElementById('summary-empty')?.toggleAttribute('hidden', Boolean(sortedTags.length));
+    document.getElementById('tag-summary-table')?.toggleAttribute('hidden', !sortedTags.length);
     tagListBody.closest('table')?.toggleAttribute('hidden', !sortedTags.length);
 
     function rowButton(text, name, action, className) {
@@ -410,20 +525,19 @@ function initTags() {
       }
       timeCell.append(times);
 
-      const detailCell = row.insertCell();
-      const details = document.createElement('div');
-      details.className = 'bench-tag-details';
       const labels = (Array.isArray(tag.label) ? tag.label : [tag.label]).filter(label => label && label !== '9999');
       const labelText = labels.join(', ') || ui.message('No labels');
       const editTag = rowButton(labelText, ui.message('Edit tags for interval {number}: {labels}', { number: index + 1, labels: labelText }),
         () => { returnToRow = index; openTagLabelModal(window._timelineTags.indexOf(tag)); }, 'bench-tag-label');
-      const languages = document.createElement('small');
-      languages.textContent = tag.languages?.map(language => ui.message(language)).join(', ') || ui.message('No languages');
+      const languageText = tag.languages?.map(language => ui.message(language)).join(', ') || ui.message('No languages');
+      const languages = rowButton(languageText, ui.message('Edit languages for interval {number}: {languages}', { number: index + 1, languages: languageText }),
+        () => openLanguageModal(tag, index), 'bench-languages');
       const remarks = typeof tag.remarks === 'string' ? tag.remarks.trim() : '';
       const editRemarks = rowButton(remarks || ui.message('Add remarks'), ui.message('Edit remarks for interval {number}{suffix}', { number: index + 1, suffix: remarks ? ': ' + remarks : '' }),
         () => { returnToRow = index; openRemarksModal(window._timelineTags.indexOf(tag)); }, 'bench-remarks');
-      details.append(editTag, languages, editRemarks);
-      detailCell.append(details);
+      row.insertCell().append(editTag);
+      row.insertCell().append(languages);
+      row.insertCell().append(editRemarks);
 
       const deleteBtn = rowButton('', ui.message('Delete interval {number}', { number: index + 1 }), () => {
         if (!confirm(ui.message('Are you sure you want to delete this tag?'))) return;
@@ -458,6 +572,7 @@ function initTags() {
   function updateDraftActions() {
     addIntervalBtn.disabled = tagInProgress?.end == null;
     cancelIntervalBtn.disabled = !window.hasIntervalDraft();
+    document.dispatchEvent(new Event('video-tagger:draft-change'));
   }
 
   function updateMarkStatus(message, values) {
@@ -467,6 +582,7 @@ function initTags() {
   }
 
   function resetDraft() {
+    clearTagSearch();
     tagInProgress = null;
     window.removeStartDotFromTimeline?.();
     pendingTagsFromModal = [];
@@ -508,7 +624,7 @@ function initTags() {
     }
 
     const start = getCurrentTime();
-    const duration = window.ytPlayer ? window.ytPlayer.getDuration() : video?.duration;
+    const duration = window.ytPlayer ? window.ytPlayer.getDuration() : localVideo()?.duration;
     if (!Number.isFinite(start) || start < 0 || !(duration > 0) || start > duration) return;
     const moveFocus = moveFocusAfterMark(event, startTagBtn);
     tagInProgress = { start, end: null };
@@ -523,7 +639,7 @@ function initTags() {
   endTagBtn.addEventListener('click', event => {
     if (!tagInProgress || tagInProgress.end !== null || endTagBtn.disabled) return;
     const end = getCurrentTime();
-    const duration = window.ytPlayer ? window.ytPlayer.getDuration() : video?.duration;
+    const duration = window.ytPlayer ? window.ytPlayer.getDuration() : localVideo()?.duration;
     const time = formatTime(tagInProgress.start, true);
     if (!Number.isFinite(end) || !(duration > 0) || end > duration) {
       updateMarkStatus('Start: {time}. End time is unavailable. Try Mark End again.', { time });
@@ -538,7 +654,7 @@ function initTags() {
     tagInProgress.end = end;
     endTagBtn.disabled = true;
     updateDraftActions();
-    updateMarkStatus('Start: {time}. End: {end}. Review, then select Add Interval.', { time, end: formatTime(end, true) });
+    updateMarkStatus('Draft interval: {time} – {end}', { time, end: formatTime(end, true) });
     if (moveFocus) addIntervalBtn.focus({ preventScroll: true });
   });
 
@@ -552,7 +668,7 @@ function initTags() {
       remarks: remarksInput?.value.trim() || '',
     });
     resetDraft();
-    startTagBtn.disabled = document.body.classList.contains('desktop-youtube-ended');
+    startTagBtn.disabled = !recordingClockAvailable();
     if (moveFocus && !startTagBtn.disabled) startTagBtn.focus();
     updateMarkStatus('Interval added. Seek to the next start to mark another.');
     renderTagList();
@@ -562,7 +678,7 @@ function initTags() {
   });
 
   window.discardIntervalDraft = () => {
-    if (tagInProgress && !document.body.classList.contains('desktop-youtube-ended')) startTagBtn.disabled = false;
+    if (tagInProgress) startTagBtn.disabled = !recordingClockAvailable();
     endTagBtn.disabled = true;
     resetDraft();
   };
@@ -584,6 +700,7 @@ function initTags() {
   const resetAddCustomTag = customTagForm("add", () => pendingTags, label => {
     pendingTags.push(label);
     updateAddInitialTagsList();
+    updateDraftActions();
   });
 
   function openAddTagModal() {
@@ -594,6 +711,7 @@ function initTags() {
       resetAddCustomTag();
       updateAddInitialTagsList();
       addTagModal.hidden = false;
+      document.dispatchEvent(new Event('video-tagger:draft-change'));
       addTagModal.querySelector("button")?.focus();
     });
   }
@@ -615,10 +733,16 @@ function initTags() {
 
   function updateAddTagsButtonText() {
     if (!openAddTagModalBtn) return;
+    const preview = document.getElementById('draft-selected-tags');
+    if (preview) {
+      preview.textContent = pendingTagsFromModal.join(', ');
+      preview.title = preview.textContent;
+      preview.hidden = !pendingTagsFromModal.length;
+    }
     if (pendingTagsFromModal.length === 0) {
-      ui.setText(openAddTagModalBtn, '+ Add Tags');
+      ui.setText(openAddTagModalBtn, 'Browse tags');
     } else {
-      ui.setText(openAddTagModalBtn, 'Edit Tags ({count})', { count: pendingTagsFromModal.length });
+      ui.setText(openAddTagModalBtn, 'Browse tags ({count} selected)', { count: pendingTagsFromModal.length });
     }
   }
 
@@ -626,13 +750,16 @@ function initTags() {
     if (!addTagModal) return;
     addTagModal.hidden = true;
     pendingTags = [...pendingTagsFromModal];
+    updateDraftActions();
     openAddTagModalBtn?.focus({ preventScroll: true });
   }
 
   function updateAddInitialTagsList() {
+    document.dispatchEvent(new Event('video-tagger:draft-change'));
     renderPicker(addInitialTagsList, new Set(pendingTags), (label, active) => {
       if (active) pendingTags.push(label);
       else pendingTags = pendingTags.filter(value => value !== label);
+      updateDraftActions();
     });
   }
 

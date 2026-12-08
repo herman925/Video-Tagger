@@ -1,293 +1,162 @@
-(function registerNativeYouTubeController(global) {
-  if (!global) return;
+(() => {
+  const player = window.VideoTagger.player;
+  let apiLoad;
 
-  const root = global.VideoTagger = global.VideoTagger || {};
-  const player = root.player = root.player || {};
-
-  const MEDIA_MODE = player.constants?.MEDIA_MODE || { AUDIO: 'audio', VIDEO: 'video' };
-
-  function resolvePlayerOrigin() {
-    try {
-      const { location } = global;
-      if (!location) return null;
-      if (location.origin && location.origin !== 'null') {
-        return location.origin;
-      }
-      const protocol = location.protocol || 'https:';
-      const hostname = location.hostname || 'localhost';
-      const port = location.port ? `:${location.port}` : '';
-      return `${protocol}//${hostname}${port}`;
-    } catch (err) {
-      console.warn('[video.js] Failed to resolve window origin for YouTube embed', err);
-      return null;
-    }
-  }
-
-  function defaultOnPlayerReady(event) {
-    console.log('[video.js] YouTube Player Ready');
-    if (typeof global.showApp === 'function') global.showApp();
-    else if (typeof global.showPlayer === 'function') global.showPlayer();
-
-    const startTagBtn = document.getElementById('start-tag-btn');
-    const remarksInput = document.getElementById('tag-remarks-input');
-    const sessionLanguageButtons = document.querySelectorAll('.session-language-pill');
-    if (startTagBtn) startTagBtn.disabled = false;
-    if (remarksInput) remarksInput.disabled = false;
-    sessionLanguageButtons.forEach(btn => {
-      btn.disabled = false;
-      btn.removeAttribute('aria-disabled');
+  function loadAPI() {
+    if (window.YT?.Player) return Promise.resolve();
+    if (apiLoad) return apiLoad;
+    apiLoad = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      const failed = () => {
+        clearTimeout(deadline);
+        script.remove();
+        apiLoad = null;
+        reject(new Error('Could not load the YouTube player. Check your connection.'));
+      };
+      const deadline = setTimeout(failed, 15000);
+      window.onYouTubeIframeAPIReady = () => { clearTimeout(deadline); resolve(); };
+      script.onerror = failed;
+      script.src = 'https://www.youtube.com/iframe_api';
+      document.head.append(script);
     });
-
-    const elements = player.getMediaElements();
-    // Don't override mediaMode - let it stay at default (audio)
-    if (elements.youtubePlaceholder) {
-      elements.youtubePlaceholder.style.display = 'none';
-    }
-    if (elements.youtubeContainer) {
-      elements.youtubeContainer.hidden = false;
-      elements.youtubeContainer.style.opacity = '';
-      elements.youtubeContainer.style.pointerEvents = '';
-      elements.youtubeContainer.style.display = '';
-      elements.youtubeContainer.style.visibility = 'visible';
-    }
-    document.body.classList.add('youtube-mode');
-
-    const ytDuration = Number.isFinite(global.ytPlayer.getDuration()) ? global.ytPlayer.getDuration() : 0;
-    const ytCurrent = Number.isFinite(global.ytPlayer.getCurrentTime()) ? global.ytPlayer.getCurrentTime() : 0;
-    console.debug('[video.js] yt:onReady snapshot', { duration: ytDuration, currentTime: ytCurrent });
-    
-    // Apply media mode after YouTube player is ready (default to audio mode)
-    if (typeof global.applyMediaMode === 'function') {
-      global.applyMediaMode();
-    }
-    
-    // Update button text AFTER applying mode
-    if (typeof global.updateAudioModeToggle === 'function') {
-      global.updateAudioModeToggle();
-    }
-
-    if (typeof player.applyPlaybackSpeed === 'function') {
-      player.applyPlaybackSpeed();
-    }
-
-    player.updateAudioControls('yt:onReady');
-    player.drawTimelineRuler?.();
-    player.logPlayerLayout?.('onPlayerReady');
-  }
-  function defaultOnPlayerStateChange(event) {
-    const stateLabels = {
-      [-1]: 'unstarted',
-      0: 'ended',
-      1: 'playing',
-      2: 'paused',
-      3: 'buffering',
-      5: 'cued'
-    };
-    console.debug('[video.js] yt:stateChange', {
-      state: event?.data,
-      label: stateLabels[event?.data] || 'unknown'
-    });
-    player.updateAudioControls('yt:stateChange');
+    return apiLoad;
   }
 
-  if (typeof player.onPlayerReady !== 'function') {
-    player.onPlayerReady = defaultOnPlayerReady;
-  }
-  if (typeof player.onPlayerStateChange !== 'function') {
-    player.onPlayerStateChange = defaultOnPlayerStateChange;
-  }
-
-  function clearExistingYouTubePlayer() {
-    if (global.ytPlayer && typeof global.ytPlayer.destroy === 'function') {
-      try {
-        global.ytPlayer.destroy();
-      } catch (err) {
-        console.warn('[video.js] Failed to destroy YouTube player', err);
-      }
-    }
-    global.ytPlayer = null;
-    if (global._ytTimeInterval) {
-      clearInterval(global._ytTimeInterval);
-      global._ytTimeInterval = null;
-    }
-  }
-
-  function ensureContainerReset(youtubeContainer, html5Wrapper, videoElement, placeholder) {
-    if (!youtubeContainer) return;
-
-    youtubeContainer.hidden = true;
-    youtubeContainer.removeAttribute('hidden');
-    youtubeContainer.style.display = 'block';
-    youtubeContainer.style.opacity = '';
-    youtubeContainer.style.pointerEvents = '';
-    youtubeContainer.style.height = '';
-    youtubeContainer.style.visibility = 'hidden';
-    youtubeContainer.innerHTML = '';
-
-    if (html5Wrapper) {
-      html5Wrapper.hidden = true;
-    }
-
-    if (videoElement) {
-      try {
-        videoElement.pause();
-      } catch (err) {
-        /* ignore pause failure */
-      }
-      videoElement.style.display = 'none';
-    }
-    if (placeholder) {
-      placeholder.style.display = '';
-    }
-  }
-
-  function createPollingInterval(onPoll) {
-    if (global._ytTimeInterval) {
-      clearInterval(global._ytTimeInterval);
-    }
-    global._ytTimeInterval = setInterval(() => {
-      if (!global.ytPlayer) return;
-      onPoll();
-      player.updateAudioControls('yt:poll');
-    }, 250);
-  }
-
-  function fireOnReady(event) {
-    if (typeof player.onPlayerReady === 'function') {
-      try {
-        player.onPlayerReady(event);
-      } catch (err) {
-        console.warn('[video.js] onPlayerReady handler failed', err);
-      }
-    }
-    player.updateAudioControls('yt:onReady');
-    if (typeof player.drawTimelineRuler === 'function') {
-      player.drawTimelineRuler();
-    }
-  }
-
-  function fireOnStateChange(event) {
-    if (typeof player.onPlayerStateChange === 'function') {
-      try {
-        player.onPlayerStateChange(event);
-      } catch (err) {
-        console.warn('[video.js] onPlayerStateChange handler failed', err);
-      }
-    }
-    player.updateAudioControls('yt:stateChange');
-  }
-
-  function createYouTubePlayer(videoId) {
-    const { youtubeContainer, html5Wrapper, video, audioControlBar, youtubePlaceholder } = player.getMediaElements();
-    if (!youtubeContainer) return;
-
-    global.pendingYouTubeLoad = videoId;
-
-    clearExistingYouTubePlayer();
-    ensureContainerReset(youtubeContainer, html5Wrapper, video, youtubePlaceholder);
-
-    if (!global.YT || typeof global.YT.Player !== 'function') {
-      console.info('[video.js] YouTube API not ready; deferring player creation', { videoId });
-      return;
-    }
-
-    const mountId = `youtube-embed-${Date.now()}`;
+  player.prepareYouTube = async (videoId, signal) => {
+    await loadAPI();
+    signal.throwIfAborted();
+    const container = document.getElementById('youtube-container');
+    const slot = document.createElement('div');
+    slot.className = 'source-preview-slot';
     const mount = document.createElement('div');
-    mount.id = mountId;
-    mount.className = 'youtube-embed';
-    youtubeContainer.appendChild(mount);
-
-    const origin = resolvePlayerOrigin();
-    const playerVars = {
-      hl: document.documentElement.lang,
-      playsinline: 1,
-      modestbranding: 1,
-      rel: 0,
-      controls: 1,
-      enablejsapi: 1
-    };
-    if (origin) {
-      playerVars.origin = origin;
-      playerVars.widget_referrer = origin;
-    } else {
-      console.warn('[video.js] YouTube origin could not be determined; postMessage handshakes may be blocked.');
-    }
-
-    let awaitingRecordingId = true;
-    function suggestWhenPlayable(target, state) {
-      if (!awaitingRecordingId || target !== global.ytPlayer) return;
-      if ([1, 2, 5].includes(state ?? target.getPlayerState()) && target.getDuration() > 0) {
-        awaitingRecordingId = false;
-        root.core.suggestRecordingId('youtube', videoId);
+    slot.append(mount);
+    container.append(slot);
+    const errorKey = 'YouTube could not play this video here.';
+    return new Promise((resolve, reject) => {
+      let candidate;
+      let active = false;
+      let ready = false;
+      let holdingPreview = false;
+      let poll;
+      let destroyPlayer;
+      let disposed = false;
+      let failure;
+      const changedVideo = 'The player changed to a different video. The session was stopped.';
+      const deadline = setTimeout(() => fail(errorKey), 20000);
+      function clean() {
+        if (disposed) return;
+        disposed = true;
+        clearTimeout(deadline);
+        clearInterval(poll);
+        signal.removeEventListener('abort', abort);
+        document.removeEventListener('visibilitychange', checkPlayback);
+        destroyPlayer?.();
+        slot.remove();
       }
-    }
-    try {
-      global.ytPlayer = new YT.Player(mountId, {
-        width: '100%',
-        height: '400',
-        videoId,
-        host: 'https://www.youtube-nocookie.com',
-        playerVars,
-        events: {
-          onReady(event) {
-            if (event.target !== global.ytPlayer) return;
-            fireOnReady(event);
-            createPollingInterval(() => suggestWhenPlayable(event.target));
-          },
-          onStateChange(event) {
-            if (event.target !== global.ytPlayer) return;
-            suggestWhenPlayable(event.target, event.data);
-            fireOnStateChange(event);
-          },
-          onError(event) {
-            if (event.target !== global.ytPlayer) return;
-            awaitingRecordingId = false;
-            console.warn('[video.js] yt:error', event?.data, {
-              origin,
-              detail: event
-            });
-            player.updateAudioControls('yt:error');
+      function abort() { clean(); reject(signal.reason); }
+      function fail(reason) {
+        if (disposed) return;
+        failure = new Error(reason);
+        if (active && window.ytPlayer === candidate) {
+          window.ytPlayer = null;
+          document.body.classList.add('youtube-unavailable');
+          ui.setText(document.getElementById('local-playback-error'), reason);
+          document.getElementById('start-tag-btn').disabled = true;
+          document.getElementById('end-tag-btn').disabled = true;
+        }
+        clean();
+        reject(failure);
+      }
+      function reportedId() {
+        // The IFrame API may return an HTTP watch URL for an HTTPS embed.
+        try { return parseYouTubeLink(candidate.getVideoUrl().replace(/^http:/i, 'https:')); }
+        catch { return null; }
+      }
+      function isCurrentRecording() {
+        if (disposed) return false;
+        const id = reportedId();
+        if (id === videoId) return true;
+        if (id || active) fail(changedVideo);
+        return false;
+      }
+      function playable() {
+        return isCurrentRecording() && playableYouTubeClock(candidate.getCurrentTime(),
+          candidate.getDuration(), candidate.getPlayerState());
+      }
+      async function recheck({reuse, pausePreview}) {
+        if (reuse && window.ytPlayer !== candidate) throw failure || new Error(errorKey);
+        if (pausePreview && playable()) {
+          holdingPreview = true;
+          if (candidate.getPlayerState() === 1) {
+            candidate.pauseVideo();
+            // Keep the preview on screen until the iframe acknowledges the pause.
+            const until = performance.now() + 2000;
+            while (!disposed && [1, 3].includes(candidate.getPlayerState())) {
+              if (performance.now() >= until) throw new Error(errorKey);
+              await new Promise(resolve => setTimeout(resolve, 50));
+            }
           }
         }
-      });
-      global.pendingYouTubeLoad = null;
-    } catch (err) {
-      console.error('[video.js] Failed to initialise YT.Player', err);
-      global.pendingYouTubeLoad = null;
-      if (youtubePlaceholder) youtubePlaceholder.style.display = 'none';
-      if (youtubeContainer) {
-        youtubeContainer.hidden = true;
-        youtubeContainer.style.visibility = '';
+        if (!playable()) throw failure || new Error(errorKey);
       }
-      document.body.classList.remove('youtube-mode');
-      return;
-    }
-
-    player.updateAudioControls('yt:create');
-
-    if (typeof player.applyMediaMode === 'function') {
-      player.applyMediaMode();
-    }
-    if (audioControlBar && global.mediaMode === MEDIA_MODE.AUDIO) {
-      audioControlBar.hidden = false;
-      audioControlBar.removeAttribute('hidden');
-      audioControlBar.style.display = 'flex';
-      audioControlBar.style.visibility = 'visible';
-      audioControlBar.style.opacity = '1';
-    }
-
-    player.logPlayerLayout(`createYouTubePlayer:${videoId}:native`);
-  }
-
-  function onYouTubeIframeAPIReady() {
-    if (global.pendingYouTubeLoad) {
-      createYouTubePlayer(global.pendingYouTubeLoad);
-      global.pendingYouTubeLoad = null;
-    }
-  }
-
-  player.createYouTubePlayer = createYouTubePlayer;
-  player.onYouTubeIframeAPIReady = onYouTubeIframeAPIReady;
-  global.createYouTubePlayer = createYouTubePlayer;
-  global.onYouTubeIframeAPIReady = onYouTubeIframeAPIReady;
-})(typeof window !== 'undefined' ? window : undefined);
+      function activate() {
+        signal.removeEventListener('abort', abort);
+        holdingPreview = false;
+        active = true;
+        slot.classList.remove('source-preview-slot');
+        window.ytPlayer = candidate;
+        candidate.isCurrentRecording = isCurrentRecording;
+        candidate.destroy = clean;
+        window.mediaMode = 'video';
+        container.hidden = false;
+        document.getElementById('html5-wrapper').hidden = true;
+        document.body.classList.add('youtube-mode');
+        ui.setText(document.getElementById('bench-filename'), 'YouTube video');
+        ui.setText(document.getElementById('bench-kind'), 'YouTube');
+        window.showApp();
+        window.showPlayer();
+        player.applyPlaybackSpeed();
+      }
+      function checkPlayback(event) {
+        if (!ready || disposed) return;
+        const hidden = holdingPreview || document.hidden || (active && document.body.classList.contains('source-selecting'));
+        if (hidden && ([1, 3].includes(event?.data) || [1, 3].includes(candidate.getPlayerState()))) {
+          candidate.pauseVideo();
+        }
+        if (active) {
+          if (isCurrentRecording()) player.updateAudioControls('youtube:clock');
+        } else if (playable()) resolve({activate, recheck});
+      }
+      signal.addEventListener('abort', abort, {once:true});
+      document.addEventListener('visibilitychange', checkPlayback);
+      try {
+        candidate = new YT.Player(mount, {
+          width:'100%', height:'100%', videoId, host:'https://www.youtube-nocookie.com',
+          playerVars:{hl:document.documentElement.lang, origin:location.origin, playsinline:1, controls:1, rel:0},
+          events:{
+            onReady() {
+              if (disposed) return;
+              ready = true;
+              slot.scrollIntoView({block:'nearest'});
+              clearTimeout(deadline);
+              ui.setText(document.getElementById('youtube-open-status'), 'Play the video to finish opening the recording.');
+              checkPlayback();
+            },
+            onPlaybackRateChange(event) {
+              if (active && window.ytPlayer === candidate) player.reflectYouTubeSpeed?.(event.data);
+            },
+            onStateChange: checkPlayback,
+            onError(event) {
+              if (disposed) return;
+              const id = reportedId();
+              const reason = ({100:'The video is unavailable or private.', 101:'The owner does not allow this video to be embedded.', 150:'The owner does not allow this video to be embedded.'})[event.data] || errorKey;
+              fail(id && id !== videoId ? changedVideo : reason);
+            },
+          },
+        });
+        destroyPlayer = candidate.destroy.bind(candidate);
+        poll = setInterval(checkPlayback, 150);
+      } catch { fail(errorKey); }
+    });
+  };
+})();

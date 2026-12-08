@@ -1,19 +1,18 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { withWorkbench } = require('./private-workbench.cjs');
+const { withWorkbench, openMenu } = require('./private-workbench.cjs');
 
 async function openSession(page, origin) {
   await page.goto(origin);
   await page.locator('#local-video-input').setInputFiles(path.join(__dirname, 'fixtures/local-mode.webm'));
-  const chosen = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'Load session' }).click();
-  await (await chosen).setFiles({
-    name: 'fixture.json', mimeType: 'application/json',
-    buffer: Buffer.from(JSON.stringify({
-      videoSource: 'local-mode.webm', vid: 'QA',
-      tags: [{ start: 1, end: 2, remarks: 'Original remark' }],
-    })),
-  });
+  await page.locator('body.local-media-active').waitFor();
+  await page.locator('#vid-input').fill('QA');
+  await page.locator('#tag-remarks-input').fill('Original remark');
+  await page.locator('#start-tag-btn').click();
+  await page.locator('#jump-time-input').fill('1');
+  await page.locator('#jump-time-btn').click();
+  await page.locator('#end-tag-btn').click();
+  await page.locator('#add-interval-btn').click();
   await page.getByRole('button', { name: /Edit remarks for interval 1/ }).waitFor();
 }
 
@@ -27,6 +26,7 @@ async function checkRemarks(page, origin) {
   for (const [width, theme] of [[1240, 'light'], [370, 'light'], [370, 'dark']]) {
     await page.setViewportSize({ width, height: 700 });
     if (await page.locator('html').getAttribute('data-theme') !== theme) {
+      await openMenu(page, 'view');
       await page.locator('#theme-toggle-header').click();
     }
     await edit.press('Enter');
@@ -76,6 +76,7 @@ async function checkSpreadsheet(page, origin) {
     } } };
   }, defaultFolder);
   await checkRemarks(page, origin);
+  await openMenu(page, 'file');
   const group = page.getByRole('group', { name: 'Spreadsheet export' });
   const status = group.getByRole('status');
   assert.equal(await group.count(), 1, 'spreadsheet controls and feedback form one group');
@@ -108,10 +109,11 @@ async function checkSpreadsheet(page, origin) {
     assert.ok(bounds.below && bounds.fits && bounds.lines > 1, JSON.stringify(bounds));
   }
   await checkWrap();
-  await page.getByRole('button', { name: 'Save session' }).click();
+  await page.locator('[data-click-control="#save-btn"]').click();
   const jsonStatus = page.locator('#session-save-status');
   const savedJson = 'Saved committed intervals: C:/Fixture/session.json. The interval draft is not included.';
   assert.equal(await jsonStatus.innerText(), savedJson);
+  await openMenu(page, 'file');
   assert.equal(await status.innerText(), folderText(custom));
   for (const [button, format, extension] of [
     ['Export CSV', 'CSV', 'csv'], ['Export Excel (.xlsx)', 'Excel workbook', 'xlsx'],
@@ -138,6 +140,7 @@ async function checkSpreadsheet(page, origin) {
 
 async function checkWeb(page, origin) {
   await checkRemarks(page, origin);
+  await openMenu(page, 'file');
   const group = page.getByRole('group', { name: 'Spreadsheet export' });
   const status = group.getByRole('status');
   assert.equal(await status.innerText(), 'Your browser chooses the download location.');
@@ -152,6 +155,7 @@ async function checkWeb(page, origin) {
       'the status names the requested spreadsheet download');
   }
   await page.locator('#vid-input').fill('');
+  await openMenu(page, 'file');
   await group.getByRole('button', { name: 'Export CSV' }).click();
   assert.equal(await status.innerText(), 'A Recording ID is required before exporting.');
 }

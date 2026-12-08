@@ -4,12 +4,13 @@ import { test } from 'node:test';
 import vm from 'node:vm';
 
 const desktop = new URL('../', import.meta.url);
+const sourceCommands = readFileSync(new URL('../js/core/source.js', desktop), 'utf8');
 
 test('the Windows link parser accepts only official single-video links', () => {
   const source = new URL('desktop-youtube.js', desktop);
   assert.ok(existsSync(source), 'Windows-only YouTube adapter is missing');
   const window = {};
-  vm.runInNewContext(readFileSync(source, 'utf8'), { window, URL });
+  vm.runInNewContext(sourceCommands + '\n' + readFileSync(source, 'utf8'), { window, URL });
   const parse = window.videoTaggerDesktopYouTube.parseLink;
   assert.equal(parse('https://www.youtube.com/watch?v=M7lc1UVf-VE&t=1m'), 'M7lc1UVf-VE');
   assert.equal(parse('https://youtu.be/aqz-KE-bpKQ'), 'aqz-KE-bpKQ');
@@ -23,7 +24,7 @@ test('the Windows link parser accepts only official single-video links', () => {
 
 function framePolicy() {
   const window = {};
-  vm.runInNewContext(readFileSync(new URL('desktop-youtube.js', desktop), 'utf8'), { window, URL });
+  vm.runInNewContext(sourceCommands + '\n' + readFileSync(new URL('desktop-youtube.js', desktop), 'utf8'), { window, URL });
   return window.videoTaggerDesktopYouTube.measureFrame;
 }
 

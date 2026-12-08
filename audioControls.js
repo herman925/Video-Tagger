@@ -210,7 +210,10 @@
       ui.setText(audioToggleBtn, isPlaying ? 'Pause' : 'Play');
     }
     audioToggleBtn.classList.toggle('is-playing', isPlaying);
-    ui.setAttr(audioToggleBtn, 'aria-label', isPlaying ? 'Pause audio' : 'Play audio');
+    const audioOnly = !isYouTube && global.mediaMode === MEDIA_MODE.AUDIO;
+    const playLabel = audioOnly ? 'Play audio' : 'Play';
+    const pauseLabel = audioOnly ? 'Pause audio' : 'Pause';
+    ui.setAttr(audioToggleBtn, 'aria-label', isPlaying ? pauseLabel : playLabel);
 
     const elapsed = formatMediaTime(current) + (sourceType === 'html5' && document.body.classList.contains('local-media-active') && duration > 0
       ? `.${String(Math.floor((current % 1) * 1000)).padStart(3, '0')}` : '');
@@ -271,8 +274,9 @@
   }
 
   function applyMediaMode() {
-    const { player: playerRoot, placeholder, youtubeContainer, audioControlBar, audioBanner, audioVolume } = player.getMediaElements();
+    const { player: playerRoot, placeholder, youtubeContainer, audioControlBar, audioBanner } = player.getMediaElements();
     if (!playerRoot) return;
+    if (global.ytPlayer || document.body.classList.contains('youtube-mode')) global.mediaMode = MEDIA_MODE.VIDEO;
     const mode = global.mediaMode === MEDIA_MODE.VIDEO ? MEDIA_MODE.VIDEO : MEDIA_MODE.AUDIO;
     playerRoot.classList.remove('audio-mode', 'video-mode');
     playerRoot.classList.add(`${mode}-mode`);
@@ -308,32 +312,17 @@
     if (audioBanner) {
       audioBanner.style.display = mode === MEDIA_MODE.AUDIO ? 'flex' : 'none';
     }
-    if (audioVolume && mode !== MEDIA_MODE.AUDIO) {
-      audioVolume.disabled = true;
-    }
 
     if (global.plyrInstance && global.plyrInstance.elements?.container) {
       global.plyrInstance.elements.container.classList.toggle('plyr--audio-mode', mode === MEDIA_MODE.AUDIO);
     }
 
-  if (youtubeContainer && global.ytPlayer) {
-    if (mode === MEDIA_MODE.AUDIO) {
-      youtubeContainer.style.opacity = '0.001';
-      youtubeContainer.style.pointerEvents = 'none';
-      youtubeContainer.style.height = '';
-      youtubeContainer.style.display = '';
-    } else {
+    if (youtubeContainer) {
       youtubeContainer.style.opacity = '';
       youtubeContainer.style.pointerEvents = '';
       youtubeContainer.style.height = '';
       youtubeContainer.style.display = '';
     }
-  } else if (youtubeContainer) {
-    youtubeContainer.style.opacity = '';
-    youtubeContainer.style.pointerEvents = '';
-    youtubeContainer.style.height = '';
-    youtubeContainer.style.display = '';
-  }
 
     // Handle HTML5 video element visibility in audio mode
     const html5Video = document.getElementById('video');

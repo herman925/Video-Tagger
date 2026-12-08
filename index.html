@@ -5,7 +5,6 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Video Tagger App</title>
-  <link href="https://fonts.googleapis.com/css?family=Roboto:400,500,700&display=swap" rel="stylesheet">
   <!-- Plyr CSS -->
   <link rel="stylesheet" href="https://cdn.plyr.io/3.7.8/plyr.css" />
   <link rel="stylesheet" href="css/main.css">
@@ -18,11 +17,9 @@
   <link rel="stylesheet" href="css/modals.css">
   <link rel="stylesheet" href="css/compact-controls.css">
   <link rel="stylesheet" href="css/workbench.css">
-  <!-- Demo alignment: Inter font and Material Symbols -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;900&display=swap" rel="stylesheet">
-  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" rel="stylesheet">
+  <link rel="stylesheet" href="css/typography.css">
+  <link rel="stylesheet" href="css/menu.css">
+  <link rel="stylesheet" href="css/opener.css">
   <script src="https://cdn.plyr.io/3.7.8/plyr.polyfilled.js"></script>
 </head>
 <body class="split-bench">
@@ -47,58 +44,97 @@
         <svg class="bench-icon" aria-hidden="true"><use href="#bench-movie"/></svg>
         <h1 class="brand-title">Video Tagger</h1>
       </div>
-      <div class="app-actions">
-        <select id="interface-language" aria-label="Interface language" title="Interface language">
-          <option value="en" lang="en">English</option>
-          <option value="zh-Hant" lang="zh-Hant">繁體中文</option>
-          <option value="zh-Hans" lang="zh-Hans">简体中文</option>
-        </select>
-        <button class="icon-btn" type="button" aria-label="Home" title="Home" data-home-trigger>
-          <svg class="bench-icon" aria-hidden="true"><use href="#bench-home"/></svg>
-        </button>
-        <button class="icon-btn" type="button" aria-label="Keyboard Help" title="Keyboard Help" data-keyboard-help>
-          <svg class="bench-icon" aria-hidden="true"><use href="#bench-help"/></svg>
-        </button>
-        <button class="icon-btn" id="theme-toggle-header" type="button" aria-label="Toggle theme" title="Toggle theme">
-          <svg class="bench-icon" aria-hidden="true"><use href="#bench-moon"/></svg><svg class="bench-icon" aria-hidden="true"><use href="#bench-sun"/></svg>
-        </button>
-      </div>
+      <nav class="command-nav" aria-label="Application commands">
+        <div class="command-group">
+          <button type="button" id="menu-file" aria-expanded="false" aria-controls="file-commands">File</button>
+          <div id="file-commands" class="command-panel" role="group" aria-labelledby="menu-file" hidden>
+            <button type="button" data-open-source="local">Open local file…</button>
+            <button type="button" data-open-source="youtube">Open YouTube link…</button>
+            <button type="button" id="menu-open-session" data-open-source="session">Open session (.json)…</button>
+            <button type="button" data-click-control="#save-btn">Save session (.json)</button>
+            <div class="bench-spreadsheet" role="group" aria-label="Spreadsheet export">
+              <div class="spreadsheet-actions">
+                <button id="export-btn" type="button" class="btn-outline"><svg class="bench-icon" aria-hidden="true"><use href="#bench-export"/></svg>Export CSV</button>
+                <button id="export-xlsx-btn" type="button" class="btn-outline">Export Excel (.xlsx)</button>
+              </div>
+              <p id="csv-status" class="bench-hint" role="status" aria-atomic="true">Your browser chooses the download location.</p>
+            </div>
+          </div>
+        </div>
+        <div class="command-group">
+          <button type="button" id="menu-playback" aria-expanded="false" aria-controls="playback-commands">Playback</button>
+          <div id="playback-commands" class="command-panel" role="group" aria-labelledby="menu-playback" hidden>
+            <p class="provider-controls" hidden>Use the video frame to play, pause, adjust speed or mute.</p>
+            <button type="button" data-click-control="#play-pause-btn">Play/Pause</button>
+            <button type="button" data-focus-control="#jump-time-input">Jump to time</button>
+            <button type="button" data-focus-control=".playback-speed-control">Playback speed</button>
+            <button type="button" data-focus-control="#volume-slider">Volume</button>
+            <button type="button" data-toggle-mute>Mute</button>
+          </div>
+        </div>
+        <div class="command-group">
+          <button type="button" id="menu-view" aria-expanded="false" aria-controls="view-commands">View</button>
+          <div id="view-commands" class="command-panel" role="group" aria-labelledby="menu-view" hidden>
+            <button type="button" data-set-layout="workbench">Workbench</button>
+            <button type="button" data-set-layout="focus">Focus view</button>
+            <button type="button" data-set-review="list">Tag list</button>
+            <button type="button" data-set-review="summary">Tag summary</button>
+            <button type="button" id="theme-toggle-header">Toggle theme</button>
+            <label for="interface-language">Interface language</label>
+            <select id="interface-language">
+              <option value="en" lang="en">English</option>
+              <option value="zh-Hant" lang="zh-Hant">繁體中文</option>
+              <option value="zh-Hans" lang="zh-Hans">简体中文</option>
+            </select>
+          </div>
+        </div>
+        <div class="command-group">
+          <button type="button" id="menu-help" aria-expanded="false" aria-controls="help-commands">Help</button>
+          <div id="help-commands" class="command-panel" role="group" aria-labelledby="menu-help" hidden>
+            <button type="button" data-keyboard-help>Keyboard Shortcuts</button>
+          </div>
+        </div>
+      </nav>
     </div>
   </header>
   <div id="app-container">
 
     <section id="video-section" class="panel">
-      <div id="video-hero" class="landing-hero">
-
-        <div class="hero-content">
-          <div class="hero-text">
-            <h1 class="hero-title">Video Tagger</h1>
-            <p class="hero-subtitle">Upload a local video or provide a YouTube link to start tagging intervals effortlessly.</p>
-          </div>
-          <div class="hero-card">
-            <div class="hero-field">
-              <label class="hero-label" for="local-video-input">Load Local Video</label>
-              <div class="file-input-wrapper localized-file-input">
-                <span id="local-file-caption" aria-hidden="true">Choose file</span>
-                <input type="file" id="local-video-input" accept="video/*" aria-describedby="local-media-error" />
-              </div>
-              <p id="local-media-error" class="local-media-error" role="alert"></p>
-            </div>
-            <div class="hero-divider-row">
-              <div class="hero-hr"></div>
-              <span class="hero-or">OR</span>
-              <div class="hero-hr"></div>
-            </div>
-            <div class="hero-field">
-              <label class="hero-label" for="youtube-url">YouTube URL</label>
-              <input type="url" id="youtube-url" class="hero-input" placeholder="e.g., https://www.youtube.com/watch?v=..." />
-            </div>
-            <div class="hero-submit">
-              <button id="load-youtube-btn" class="hero-btn-primary">Open</button>
-            </div>
-          </div>
+      <section id="video-hero" aria-labelledby="opener-title">
+        <h1 id="opener-title">Open a recording or resume a session</h1>
+        <p class="opener-intro">Mark intervals with tags and remarks, then save your session or export a spreadsheet.</p>
+        <div class="source-options">
+          <section class="source-card">
+            <svg class="bench-icon" aria-hidden="true"><use href="#bench-folder"/></svg>
+            <h2>Open local media</h2>
+            <p>Choose a video or audio file from your device. Local recordings start in audio-only mode.</p>
+            <label class="source-file-action">
+              <span id="local-file-caption">Choose local file</span>
+              <input type="file" id="local-video-input" accept="video/*,audio/*" aria-describedby="local-media-error source-match">
+            </label>
+            <p id="local-media-error" class="source-error" role="alert"></p>
+          </section>
+          <form id="youtube-form" class="source-card" novalidate>
+            <svg class="bench-icon" aria-hidden="true"><use href="#bench-play"/></svg>
+            <h2>Open YouTube link</h2>
+            <p>Use the YouTube player to review and mark a video.</p>
+            <label for="youtube-url">YouTube URL</label>
+            <input type="url" id="youtube-url" placeholder="https://www.youtube.com/watch?v=…" aria-describedby="youtube-open-status" autocomplete="off">
+            <button type="submit" id="load-youtube-btn">Open YouTube</button>
+            <p id="youtube-open-status" role="status"></p>
+          </form>
+          <section class="source-card source-resume">
+            <div><h2>Resume session (.json)</h2>
+              <p>Open a saved session and reconnect its recording to continue tagging.</p></div>
+            <label class="source-file-action">
+              <span>Choose session file</span>
+              <input type="file" id="session-file-input" accept=".json,application/json" aria-describedby="source-match">
+            </label>
+          </section>
         </div>
-      </div>
+        <p id="source-match" role="status"></p>
+        <button id="cancel-source" type="button" hidden>Cancel</button>
+      </section>
       <section class="bench-source" aria-label="Recording details">
         <div class="bench-file"><svg class="bench-icon" aria-hidden="true"><use href="#bench-headphones"/></svg>
           <div>
@@ -106,17 +142,27 @@
             <p id="bench-kind">Local file</p>
           </div>
         </div>
+        <div class="bench-recording-id">
+          <label for="vid-input" data-message="recording.id">Recording ID</label>
+          <input type="text" id="vid-input" required>
+        </div>
+        <div class="bench-save">
+          <span id="session-state" role="status">New session</span>
+          <button id="save-btn" type="button" class="btn-outline"><svg class="bench-icon" aria-hidden="true"><use href="#bench-save"/></svg>Save session</button>
+          <button id="review-toggle" type="button" aria-expanded="false" aria-controls="workspace-review" hidden>Review</button>
+        </div>
+        <p id="session-save-status" class="bench-hint" role="status" aria-atomic="true"></p>
       </section>
       <div id="video-layout" class="tagging-grid">
         <div id="player-panel">
           <!-- Video Player -->
           <div id="video-player" class="video-player">
             <div class="player-placeholder" aria-hidden="true" hidden>
-              <span class="material-symbols-outlined">play_circle</span>
+              <span aria-hidden="true">▶</span>
               <p>Loading video…</p>
             </div>
             <div id="html5-wrapper">
-              <video id="video" width="100%" style="max-height: 500px; background: #000;">
+              <video id="video" width="100%">
                 Your browser does not support the video tag.
               </video>
             </div>
@@ -142,41 +188,46 @@
             <p id="local-playback-error" class="local-media-error" role="alert"></p>
           </section>
 
-          <section class="bench-panel bench-capture" aria-labelledby="bench-capture-title">
-            <h2 id="bench-capture-title">Mark an interval</h2>
+          <section class="bench-panel bench-marking" aria-label="Mark an interval">
             <div class="mark-buttons">
               <button id="start-tag-btn" type="button" class="btn-primary" aria-keyshortcuts="I">Mark Start</button>
               <button id="end-tag-btn" type="button" class="btn-neutral" aria-keyshortcuts="O">Mark End</button>
             </div>
             <p id="bench-mark-status" class="bench-hint" role="status" aria-atomic="true">Seek to the beginning, then mark start.</p>
-            <!-- Remarks Section -->
-            <div class="control-section">
-              <label for="tag-remarks-input" class="form-label">Remarks <span class="bench-hint">(optional)</span></label>
-              <textarea id="tag-remarks-input" class="form-textarea" placeholder="Add a note about this interval" rows="2"></textarea>
+          </section>
+          <section class="bench-panel bench-capture" aria-labelledby="bench-capture-title">
+            <div class="bench-editor-head">
+              <h2 id="bench-capture-title">Interval editor</h2>
+              <button id="editor-toggle" type="button" aria-expanded="false" aria-controls="draft-fields" hidden>Edit draft</button>
             </div>
-            <div class="compact-controls-row">
-              <div class="compact-field">
-                <label class="compact-label" for="vid-input"><span data-message="recording.id">Recording ID</span> <span class="required" aria-hidden="true">*</span></label>
-                <input type="text" id="vid-input" class="compact-input form-input" required>
+            <div id="draft-fields">
+              <!-- Remarks Section -->
+              <div class="control-section">
+                <label for="tag-remarks-input" class="form-label">Remarks <span class="bench-hint">(optional)</span></label>
+                <textarea id="tag-remarks-input" class="form-textarea" placeholder="Add a note about this interval" rows="2"></textarea>
               </div>
+              <div class="compact-controls-row">
+                <div class="compact-field">
+                  <span class="compact-label" id="session-languages-label" data-message="interval.languages">Interval languages</span>
+                  <div class="language-pills compact-pills" role="group" aria-labelledby="session-languages-label">
+                    <button class="lang-pill session-language-pill" data-lang="Cantonese" aria-label="Cantonese">Cantonese</button>
+                    <button class="lang-pill session-language-pill" data-lang="English" aria-label="English">English</button>
+                    <button class="lang-pill session-language-pill" data-lang="Mandarin" aria-label="Mandarin">Mandarin</button>
+                  </div>
+                </div>
 
-              <div class="compact-field">
-                <span class="compact-label" id="session-languages-label" data-message="interval.languages">Interval languages</span>
-                <div class="language-pills compact-pills" role="group" aria-labelledby="session-languages-label">
-                  <button class="lang-pill session-language-pill" data-lang="Cantonese" aria-label="Cantonese">Cantonese</button>
-                  <button class="lang-pill session-language-pill" data-lang="English" aria-label="English">English</button>
-                  <button class="lang-pill session-language-pill" data-lang="Mandarin" aria-label="Mandarin">Mandarin</button>
+                <div class="compact-field">
+                  <span id="draft-selected-tags" dir="auto" hidden></span>
+                  <button id="open-add-tag-modal-btn" type="button" class="btn-outline compact-add-tag" aria-haspopup="dialog" aria-controls="add-tag-modal">Browse tags</button>
+                  <input id="draft-tag-search" type="search" aria-controls="draft-tag-results" autocomplete="off" dir="auto" aria-label="Find or create a tag" placeholder="Find or create a tag">
+                  <div id="draft-tag-results" class="bench-tag-results" hidden></div>
                 </div>
               </div>
 
-              <div class="compact-field">
-                <button id="open-add-tag-modal-btn" class="btn-primary compact-add-tag">+ Add Tags</button>
+              <div class="bench-draft-actions">
+                <button id="add-interval-btn" type="button" class="btn-primary" disabled>Add Interval</button>
+                <button id="cancel-interval-btn" type="button" class="btn-outline" disabled>Cancel</button>
               </div>
-            </div>
-
-            <div class="mark-buttons bench-draft-actions">
-              <button id="add-interval-btn" type="button" class="btn-primary" disabled>Add Interval</button>
-              <button id="cancel-interval-btn" type="button" class="btn-outline" disabled>Cancel</button>
             </div>
           </section>
           <section class="bench-panel bench-playback bench-playback-details" aria-label="Timeline and playback tools">
@@ -206,35 +257,26 @@
           </section>
         </div>
 
-        <section class="bench-file-actions" aria-label="File actions">
-          <div class="bench-actions">
-            <div class="bench-spreadsheet" role="group" aria-label="Spreadsheet export">
-              <div class="spreadsheet-actions">
-                <button id="export-btn" type="button" class="btn-outline"><svg class="bench-icon" aria-hidden="true"><use href="#bench-export"/></svg>Export CSV</button>
-                <button id="export-xlsx-btn" type="button" class="btn-outline">Export Excel (.xlsx)</button>
-              </div>
-              <p id="csv-status" class="bench-hint" role="status" aria-atomic="true">Your browser chooses the download location.</p>
+        <section id="workspace-review" class="bench-panel bench-review" aria-label="Review">
+          <div class="bench-review-head">
+            <div role="tablist" aria-label="Review">
+              <button id="bench-review-title" type="button" role="tab" aria-controls="review-list" aria-selected="true">Tag list</button>
+              <button id="review-summary-tab" type="button" role="tab" aria-controls="bench-summary" aria-selected="false" tabindex="-1">Tag summary</button>
             </div>
-            <div class="bench-session" role="group" aria-label="Editable JSON session">
-              <span aria-hidden="true">Editable JSON</span>
-              <button id="save-btn" type="button" class="btn-outline"><svg class="bench-icon" aria-hidden="true"><use href="#bench-save"/></svg>Save session</button>
-              <button id="load-btn" type="button" class="btn-outline"><svg class="bench-icon" aria-hidden="true"><use href="#bench-folder"/></svg>Load session</button>
-            </div>
+            <span id="bench-tag-count">0 intervals</span>
+            <button type="button" id="review-close" aria-label="Close review" hidden>×</button>
           </div>
-          <p id="session-save-status" class="bench-hint" role="status" aria-atomic="true"></p>
-        </section>
-
-        <section class="bench-panel bench-review" aria-labelledby="bench-review-title">
           <!-- Tag List -->
-          <div class="table-section">
-            <div class="bench-review-head"><h2 id="bench-review-title">Tag list</h2><span id="bench-tag-count">0 intervals</span></div>
+          <div class="table-section" id="review-list" role="tabpanel" aria-labelledby="bench-review-title" tabindex="0">
             <p id="bench-tag-empty" class="bench-hint">No tags yet. Seek to the beginning of an interval, then select Mark Start.</p>
             <div class="table-wrapper">
               <table id="tag-list-table" class="data-table">
                 <thead>
                   <tr>
                     <th scope="col">Start / End</th>
-                    <th scope="col">Tag / Language / Remarks</th>
+                    <th scope="col">Tags</th>
+                    <th scope="col">Languages</th>
+                    <th scope="col">Remarks</th>
                     <th scope="col" aria-label="Actions"></th>
                   </tr>
                 </thead>
@@ -246,8 +288,8 @@
           </div>
 
           <!-- Tag Summary -->
-          <div class="table-section bench-summary" id="bench-summary">
-            <h3 class="section-title">Tag summary</h3>
+          <div class="table-section bench-summary" id="bench-summary" role="tabpanel" aria-labelledby="review-summary-tab" tabindex="0" hidden>
+            <p id="summary-empty" class="bench-hint">No intervals to summarize yet.</p>
             <div class="summary-table-wrapper">
               <table id="tag-summary-table">
                 <thead>
@@ -266,6 +308,7 @@
   <script src="js/core/namespace.js"></script>
   <script src="js/core/messages.js"></script>
   <script src="js/core/i18n.js"></script>
+  <script src="js/core/source.js"></script>
   <script src="js/player/state.js"></script>
   <script src="js/player/dom.js"></script>
   <script src="audioControls.js"></script>
@@ -280,6 +323,8 @@
   <script src="js/tagging/save.js"></script>
   <script src="js/core/shortcut.js"></script>
   <script src="js/core/shortcut_help.js"></script>
+  <script src="js/core/workspace.js"></script>
+  <script src="js/core/menu.js"></script>
   <script src="js/core/main.js"></script>
   <script>
     document.addEventListener('DOMContentLoaded', function() {
@@ -319,44 +364,16 @@
       window.showApp = showApp;
       // Note: Don't rename video-hero here - showApp needs to find it
       
-      // Watch for YouTube container changes
-      const ytContainer = document.getElementById('youtube-container');
-      if (ytContainer) {
-        const observer = new MutationObserver(function(mutations) {
-          if (ytContainer.querySelector('iframe')) {
-            console.log('[index] YouTube iframe detected - calling showApp');
-            setTimeout(showApp, 500);
-            observer.disconnect();
-          }
-        });
-        observer.observe(ytContainer, { childList: true, subtree: true });
-      }
-      
-      // Also listen for the existing controller's signals
-      document.addEventListener('video:loaded', function() {
-        console.log('[index] video:loaded event - calling showApp');
-        showApp();
-      });
-      
-      document.addEventListener('youtube:ready', function() {
-        console.log('[index] youtube:ready event - calling showApp');
-        showApp();
-      });
-
-      // Initialize other main script components AFTER DOM is ready
-      // The calls are inside the DOMContentLoaded listener in js/main.js
     });
   </script>
 
-  <!-- Add YouTube IFrame Player API -->
-  <script src="https://www.youtube.com/iframe_api"></script>
 
   <!-- Remarks Modal -->
   <div id="remarks-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="remarks-modal-title" hidden>
     <div class="modal-backdrop" data-remarks-close></div>
     <div class="modal-content">
       <h3 id="remarks-modal-title">Edit Remarks</h3>
-      <textarea id="remarks-modal-text" rows="6" placeholder="Enter remarks..."></textarea>
+      <textarea aria-labelledby="remarks-modal-title" id="remarks-modal-text" rows="6" placeholder="Enter remarks..."></textarea>
       <div class="modal-actions">
         <button id="remarks-cancel-btn" data-remarks-close>Cancel</button>
         <button id="remarks-save-btn">Save</button>
@@ -370,9 +387,9 @@
     <div class="modal-dialog" style="max-width: 720px;">
       <div class="modal-content">
         <div class="modal-header">
-          <h3 id="add-tag-modal-title">Add Tags</h3>
+          <h3 id="add-tag-modal-title">Browse tags</h3>
           <button class="icon-btn" data-add-tag-close type="button" aria-label="Close">
-            <span class="material-symbols-outlined">close</span>
+            <span aria-hidden="true">×</span>
           </button>
         </div>
         <div class="modal-body">
@@ -416,7 +433,7 @@
         <div class="modal-header">
           <h3 id="admin-modal-title">Admin Controls</h3>
           <button class="icon-btn" data-admin-close type="button" aria-label="Close">
-            <span class="material-symbols-outlined">close</span>
+            <span aria-hidden="true">×</span>
           </button>
         </div>
         <div class="modal-body">
@@ -442,6 +459,22 @@
     </div>
   </div>
 
+  <div id="language-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="language-modal-title" hidden>
+    <div class="modal-backdrop" data-language-close></div>
+    <div class="modal-content">
+      <h3 id="language-modal-title">Edit interval languages</h3>
+      <div class="bench-language-options" role="group" aria-labelledby="language-modal-title">
+        <button type="button" data-language="Cantonese" aria-pressed="false">Cantonese</button>
+        <button type="button" data-language="English" aria-pressed="false">English</button>
+        <button type="button" data-language="Mandarin" aria-pressed="false">Mandarin</button>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-outline" type="button" data-language-close>Cancel</button>
+        <button class="btn-primary" type="button" id="language-save-btn">Save Changes</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Tag Label Editing Modal -->
   <div id="tag-label-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="tag-label-modal-title" hidden>
     <div class="modal-backdrop" data-taglabel-close></div>
@@ -450,7 +483,7 @@
         <div class="modal-header">
           <h3 id="tag-label-modal-title">Manage Tags</h3>
           <button class="icon-btn" data-taglabel-close type="button" aria-label="Close">
-            <span class="material-symbols-outlined">close</span>
+            <span aria-hidden="true">×</span>
           </button>
         </div>
         <div class="modal-body">

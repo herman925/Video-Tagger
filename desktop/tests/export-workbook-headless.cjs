@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { withWorkbench } = require('./private-workbench.cjs');
+const { withWorkbench, openMenu } = require('./private-workbench.cjs');
 
 const fixture = {
   videoSource: '課堂.webm', vid: '00123',
@@ -16,21 +16,21 @@ withWorkbench(false, async (page, webUrl) => {
   // Exercise the supported browser-download fallback without opening an OS dialog.
   await page.addInitScript(() => { window.showSaveFilePicker = undefined; });
   await page.goto(webUrl);
-  await page.locator('#local-video-input').setInputFiles(path.join(__dirname, 'fixtures/local-mode.webm'));
-  await page.locator('#load-btn').waitFor();
+  await page.locator('#local-video-input').setInputFiles({
+    name: fixture.videoSource, mimeType: 'video/webm',
+    buffer: await fs.readFile(path.join(__dirname, 'fixtures/local-mode.webm')),
+  });
+  await page.locator('body.local-media-active').waitFor();
 
   async function load(buffer) {
+    await openMenu(page, 'file');
     const chooser = page.waitForEvent('filechooser');
-    await page.locator('#load-btn').click();
-    const loaded = page.waitForEvent('dialog').then(async dialog => {
-      const message = dialog.message();
-      await dialog.accept();
-      assert.equal(message, 'Session loaded!');
-    });
+    await page.locator('#menu-open-session').click();
     await (await chooser).setFiles({ name: 'session.json', mimeType: 'application/json', buffer });
-    await loaded;
+    await page.locator('#session-save-status').filter({ hasText: /^Session loaded!$/ }).waitFor();
   }
   async function download(id, extension) {
+    if (id !== '#save-btn') await openMenu(page, 'file');
     const pending = page.waitForEvent('download');
     await page.locator(id).click();
     const item = await pending;

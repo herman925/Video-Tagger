@@ -1,0 +1,48 @@
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("../fonts/5.3.1/plus-jakarta-sans-latin-wght-normal.woff2") format("woff2");
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Inter";
+  src: url("../fonts/5.3.1/inter-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("../fonts/5.3.1/jetbrains-mono-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --bench-cjk: "Microsoft JhengHei", "PingFang TC", "Noto Sans CJK TC", "Microsoft YaHei";
+}
+:root:lang(zh-Hans) {
+  --bench-cjk: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Microsoft JhengHei";
+}
+
+.split-bench {
+  --bench-display: "Plus Jakarta Sans", "Segoe UI", var(--bench-cjk), sans-serif;
+  --bench-sans: "Inter", "Segoe UI", var(--bench-cjk), sans-serif;
+  --bench-mono: "JetBrains Mono", Consolas, var(--bench-cjk), monospace;
+}
+
+.split-bench, .split-bench.player-active,
+.split-bench :is(button, select, textarea, input), .split-bench #timeline-context-menu,
+.split-bench :is(.bench-panel, .bench-actions) button:not(.timeline-interval) {
+  font-family: var(--bench-sans);
+}
+.split-bench :is(h1, h2, h3, h4, h5, h6) {
+  font-family: var(--bench-display);
+}
+.split-bench :is(kbd, code, .time-display) {
+  font-family: var(--bench-mono);
+}

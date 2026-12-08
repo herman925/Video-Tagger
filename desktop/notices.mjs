@@ -21,5 +21,10 @@ const entries = packages.map(pkg => {
   });
   return `${pkg.name} ${pkg.version} — ${pkg.license || 'See referenced terms'}${references.length ? ` — ${references.join(', ')}` : ''}`;
 });
-const text = ['Video Tagger — Windows x64 dependency notices', '', 'The Windows-filtered Cargo dependency graph is listed below; it includes build-time dependencies.', 'The Rust and JavaScript build toolchains are not packaged. Microsoft WebView2 is maintained separately.', '', ...entries, '', ...[...bodies].flatMap(([body, n]) => [`----- Notice ${n} -----`, body, ''])].join('\n');
+const fonts = JSON.parse(readFileSync(join(dir, '../fonts/manifest.json'), 'utf8'));
+const fontNotices = fonts.flatMap(font => [
+  `${font.package}@${font.version} — SIL Open Font License 1.1`,
+  readFileSync(join(dir, '..', font.license), 'utf8').trim(), '',
+]);
+const text = ['Video Tagger — Windows x64 dependency notices', '', 'The Windows-filtered Cargo dependency graph is listed below; it includes build-time dependencies.', 'The Rust and JavaScript build toolchains are not packaged. Microsoft WebView2 is maintained separately.', '', ...fontNotices, ...entries, '', ...[...bodies].flatMap(([body, n]) => [`----- Notice ${n} -----`, body, ''])].join('\n');
 writeFileSync(output, text, { flag: 'wx' });

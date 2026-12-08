@@ -1,19 +1,6 @@
 (() => {
   'use strict';
-  const parseLink = input => {
-    try {
-      const url = new URL(input.trim());
-      if (url.protocol !== 'https:' || url.username || url.password || url.port) return null;
-      const youtube = ['youtube.com', 'www.youtube.com', 'm.youtube.com'].includes(url.hostname);
-      const embed = ['youtube-nocookie.com', 'www.youtube-nocookie.com'].includes(url.hostname);
-      const id = youtube && url.pathname === '/watch'
-        ? (url.searchParams.getAll('v').length === 1 ? url.searchParams.get('v') : null)
-        : url.hostname === 'youtu.be' ? /^\/([\w-]{11})\/?$/.exec(url.pathname)?.[1]
-        : youtube ? /^\/(?:embed|shorts)\/([\w-]{11})\/?$/.exec(url.pathname)?.[1]
-        : embed ? /^\/embed\/([\w-]{11})\/?$/.exec(url.pathname)?.[1] : null;
-      return /^[\w-]{11}$/.test(id ?? '') ? id : null;
-    } catch { return null; }
-  };
+  const parseLink = parseYouTubeLink;
   // The native child is not part of the DOM stacking order. Show it only when
   // the whole reserved surface fits and belongs to the workbench hit test.
   function measureFrame(rect, viewport, hit) {
@@ -36,8 +23,12 @@
   const tagInputs = () => ['start-tag-btn', 'end-tag-btn', 'tag-remarks-input']
     .map(byId).filter(Boolean);
   let active = null;
-  let opening = false;
-  let openingAttempt = 0;
+  let nativeChanges = Promise.resolve();
+  function changeNativePlayer(action) {
+    const result = nativeChanges.then(action);
+    nativeChanges = result.catch(() => {});
+    return result;
+  }
 
   function finish(s, message, close = true, values) {
     if (active !== s) return;
@@ -53,8 +44,13 @@
     if (close) void invoke('youtube_close', { session: s.session }).catch(() => {});
   }
 
+  function reportNativeFailure(s, failure) {
+    // A terminal snapshot has already closed the native child.
+    finish(s, '{failure} Open another recording to continue.', false, () => ({failure:ui.message(failure)}));
+  }
+
   const frame = () => byId('desktop-youtube-frame');
-  const overlay = '.modal:not([hidden]), dialog[open], [popover]:popover-open, #timeline-context-menu';
+  const overlay = '.command-panel:not([hidden]), .modal:not([hidden]), dialog[open], [popover]:popover-open, #timeline-context-menu';
   const frameObserver = new ResizeObserver(() => refreshGeometry());
   const overlayObserver = new MutationObserver(() => {
     const obstructed = Boolean(document.querySelector(overlay));
@@ -84,8 +80,7 @@
     frameObserver.disconnect();
     overlayObserver.disconnect();
   }
-  function currentFrame() {
-    const slot = frame();
+  function currentFrame(slot = frame()) {
     const root = document.documentElement;
     const zoom = window.visualViewport;
     const visible = document.visibilityState === 'visible' && !document.querySelector(overlay) &&
@@ -105,11 +100,11 @@
     if (active !== s || s.polling) return;
     s.polling = true;
     try {
-      const rect = currentFrame();
+      const rect = document.body.classList.contains('source-selecting') ? null : currentFrame();
       const result = await invoke('youtube_snapshot', { session: s.session, frame: rect });
       if (active !== s) return;
       if (result.failure) {
-        finish(s, '{failure} Use Home to try another link or open a local file.', false, () => ({ failure: ui.message(result.failure) }));
+        reportNativeFailure(s, result.failure);
         return;
       }
       s.visible = result.visible;
@@ -135,7 +130,6 @@
       }
       if (!hadDuration && s.duration > 0) {
         syncLanguage();
-        window.VideoTagger.core.suggestRecordingId('youtube', s.video);
         byId('start-tag-btn').disabled = false;
         if (byId('tag-remarks-input')) byId('tag-remarks-input').disabled = false;
         document.querySelectorAll('.session-language-pill').forEach(button => {
@@ -146,7 +140,7 @@
       }
       window.VideoTagger.player.updateAudioControls('desktop-youtube');
     } catch {
-      finish(s, 'YouTube player disconnected. Your tags are still here. Use Home to open media.');
+      finish(s, 'YouTube player disconnected. Your tags are still here. Open another recording to continue.');
     } finally { s.polling = false; }
   }
 
@@ -172,87 +166,108 @@
   }
   document.addEventListener('interface-language-change', syncLanguage);
 
-  document.addEventListener('DOMContentLoaded', () => {
-    byId('desktop-youtube-form').addEventListener('submit', async event => {
-      event.preventDefault();
-      if (opening || active) return;
-      const input = byId('desktop-youtube-url');
-      const video = parseLink(input.value);
-      if (!video) { ui.setText(byId('desktop-youtube-open-status'), 'Enter an HTTPS link to one YouTube video.'); return; }
-      opening = true;
-      const attempt = ++openingAttempt;
-      const button = byId('desktop-youtube-open');
-      const local = byId('local-video-input');
-      button.disabled = local.disabled = true;
-      ui.setText(byId('desktop-youtube-open-status'), 'Opening YouTube…');
+  window.VideoTagger.player.prepareYouTube = async (video, signal) => {
+    const language = document.documentElement.lang;
+    let session;
+    const close = () => { void changeNativePlayer(() => invoke('youtube_close', {session})).catch(() => {}); };
+    await changeNativePlayer(async () => {
+      signal.throwIfAborted();
       try {
-        const language = document.documentElement.lang;
-        const session = await invoke('youtube_open', { video, locale: language });
-        if (attempt !== openingAttempt) {
-          await invoke('youtube_close', { session });
-          return;
-        }
-        const s = { session, video, language, seconds: 0, duration: 0, state: -1, ended: false, counter: 0, visible: false, events: new AbortController() };
-        document.dispatchEvent(new CustomEvent('video-tagger:clear-session-request', { detail: { reason: 'desktop-youtube' } }));
-        byId('video').pause();
-        active = s;
-        window.mediaMode = 'video';
-        window.currentVideoSource = `https://www.youtube.com/watch?v=${video}`;
-        window.ytPlayer = {
-          getCurrentTime: () => s.seconds, getDuration: () => s.duration,
-          getPlayerState: () => s.state,
-          pauseVideo: () => command(s, { type: 'pause' }),
-          playVideo: () => show('Play using the official controls in the video frame.'),
-          seekTo(seconds) {
-            if (active !== s || !s.visible || !currentFrame() || !Number.isFinite(seconds) || seconds < 0 || seconds > s.duration) return;
-            s.workspaceSeek = null;
-            requestSeek(s, seconds);
-          },
-          seekFromWorkspace(seconds) {
-            if (active !== s || !Number.isFinite(seconds) || seconds < 0 || seconds > s.duration) return;
-            if (s.visible && currentFrame()) {
-              this.seekTo(seconds);
-              return;
-            }
-            // Review and timeline can now be below the fold. Return to the frame
-            // for this explicit seek, then wait for native visibility to confirm it.
-            s.workspaceSeek = { seconds, deadline: performance.now() + 1500 };
-            frame().focus({ preventScroll: true });
-            window.scrollTo(0, window.scrollY + frame().getBoundingClientRect().top - 4);
-            refreshGeometry();
-            return true;
-          },
-          destroy() {
-            if (active === s) {
-              stopObserving(s);
-              active = null;
-              void invoke('youtube_close', { session }).catch(() => {});
-            }
-            document.body.classList.remove('desktop-youtube', 'desktop-youtube-ended');
-          },
-        };
-        document.body.classList.add('desktop-youtube');
-        ui.setText(byId('bench-filename'), 'YouTube video');
-        byId('bench-kind').textContent = 'YouTube';
-        window.showApp();
-        window.showPlayer();
-        show('Play or pause in the video frame. Keep it visible while you mark intervals.');
-        observeFrame(s);
-        s.timer = setInterval(() => poll(s), 120);
-        void poll(s);
+        session = await invoke('youtube_open', {video, locale:language, replacing:active?.session || null});
       } catch (error) {
-        if (attempt === openingAttempt) ui.setText(byId('desktop-youtube-open-status'), '{reason}', () => ({
-          reason: ui.errorMessage(typeof error === 'string' ? error : 'The YouTube player could not open.'),
-        }));
-      } finally {
-        opening = false;
-        button.disabled = local.disabled = false;
+        throw new Error(typeof error === 'string' ? error : 'The YouTube player could not open.');
       }
+      if (signal.aborted) {
+        await invoke('youtube_close', {session});
+        throw signal.reason;
+      }
+      signal.addEventListener('abort', close, {once:true});
     });
-    document.querySelectorAll('[data-home-trigger]').forEach(button => button.addEventListener('click', () => {
-      ++openingAttempt;
-      byId('desktop-youtube-open-status').replaceChildren();
-    }));
+    signal.throwIfAborted();
+    const preview = byId('desktop-youtube-preview');
+    preview.scrollIntoView({block:'nearest'});
+    const s = {session, video, language, seconds:0, duration:0, state:-1, ended:false, counter:0, visible:false, events:new AbortController()};
+    async function readClock(bounds, reuse = false) {
+      let result;
+      const unavailable = 'YouTube could not play this video here.';
+      if (reuse && active !== s) throw new Error(unavailable);
+      try {
+        result = await invoke('youtube_snapshot', {session, frame:bounds});
+      } catch { throw new Error('The YouTube player could not open.'); }
+      signal.throwIfAborted();
+      if (reuse && active !== s) throw new Error(unavailable);
+      if (!result) throw new Error(unavailable);
+      if (result.failure) {
+        if (reuse) reportNativeFailure(s, result.failure);
+        throw new Error(result.failure);
+      }
+      // The hosted player checks the actual video URL before emitting a clock,
+      // and the native relay binds that clock to this video and session.
+      if (!playableYouTubeClock(result.seconds, result.duration, result.state)) return false;
+      if (!reuse) Object.assign(s, {seconds:result.seconds, duration:result.duration, state:result.state});
+      return true;
+    }
+    while (!await readClock(currentFrame(preview))) {
+      ui.setText(byId('desktop-youtube-open-status'), 'Play the video to finish opening the recording.');
+      await new Promise(resolve => setTimeout(resolve, 120));
+      signal.throwIfAborted();
+    }
+    async function recheck({reuse, pausePreview}) {
+      // A null lease keeps the hidden recording muted on both sides of the dialog.
+      const bounds = reuse || pausePreview ? null : currentFrame(preview);
+      if (!await readClock(bounds, reuse)) throw new Error('YouTube could not play this video here.');
+    }
+    function activate() {
+      signal.removeEventListener('abort', close);
+      active = s;
+      window.mediaMode = 'video';
+      window.ytPlayer = {
+        getCurrentTime: () => s.seconds, getDuration: () => s.duration,
+        getPlayerState: () => s.state,
+        pauseVideo: () => command(s, { type: 'pause' }),
+        playVideo: () => show('Play using the official controls in the video frame.'),
+        seekTo(seconds) {
+          if (active !== s || !s.visible || !currentFrame() || !Number.isFinite(seconds) || seconds < 0 || seconds > s.duration) return;
+          s.workspaceSeek = null;
+          requestSeek(s, seconds);
+        },
+        seekFromWorkspace(seconds) {
+          if (active !== s || !Number.isFinite(seconds) || seconds < 0 || seconds > s.duration) return;
+          if (s.visible && currentFrame()) {
+            this.seekTo(seconds);
+            return;
+          }
+          // Review and timeline can now be below the fold. Return to the frame
+          // for this explicit seek, then wait for native visibility to confirm it.
+          s.workspaceSeek = { seconds, deadline: performance.now() + 1500 };
+          frame().focus({ preventScroll: true });
+          window.scrollTo(0, window.scrollY + frame().getBoundingClientRect().top - 4);
+          refreshGeometry();
+          return true;
+        },
+        destroy() {
+          if (active === s) {
+            stopObserving(s);
+            active = null;
+            close();
+          }
+          document.body.classList.remove('desktop-youtube', 'desktop-youtube-ended');
+        },
+      };
+      document.body.classList.add('desktop-youtube');
+      ui.setText(byId('bench-filename'), 'YouTube video');
+      byId('bench-kind').textContent = 'YouTube';
+      window.showApp();
+      window.showPlayer();
+      show('Play or pause in the video frame. Keep it visible while you mark intervals.');
+      observeFrame(s);
+      s.timer = setInterval(() => poll(s), 120);
+      void poll(s);
+    }
+    return {activate, recheck};
+  };
+
+  document.addEventListener('DOMContentLoaded', () => {
     document.addEventListener('click', event => {
       if (active && (!active.visible || !currentFrame() || active.pending || active.workspaceSeek) && event.target.closest('#start-tag-btn, #end-tag-btn')) {
         event.stopImmediatePropagation();

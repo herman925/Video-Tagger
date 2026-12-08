@@ -107,58 +107,29 @@ function initSaveLoad() {
     }
   });
 
-  // Load functionality
-  const loadBtn = document.getElementById('load-btn');
-  if (!loadBtn) return;
-  loadBtn.addEventListener('click', () => {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = '.json,application/json';
-    input.addEventListener('change', (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = function(evt) {
-        try {
-          const data = JSON.parse(evt.target.result);
-          if (!data.tags || !Array.isArray(data.tags)) throw new Error('Invalid session file.');
-          const vid = data.vid ?? '';
-          const source = data.videoSource ?? '';
-          if (typeof vid !== 'string' || typeof source !== 'string') throw new Error('Invalid recording details.');
-          const tags = data.tags.map(tag => {
-            const { start, end } = tag;
-            const label = tag.label ?? '9999';
-            const remarks = tag.remarks ?? '';
-            const labels = Array.isArray(label) ? label : [label];
-            if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end < start ||
-                !labels.every(value => typeof value === 'string') || typeof remarks !== 'string') {
-              throw new Error('Invalid interval.');
-            }
-            return {
-              start, end, label: label || '9999', remarks,
-              languages: Array.isArray(tag.languages) ? tag.languages.filter(l => window.LANGUAGE_OPTIONS.includes(l)) : [],
-            };
-          });
-          // Replace both parts of the session only after the whole file is valid.
-          window.discardIntervalDraft?.();
-          window._timelineTags = tags;
-          window.currentVideoSource = source;
-          window.currentVID = vid.trim();
-          const vidInput = document.getElementById('vid-input');
-          if (vidInput) vidInput.value = window.currentVID;
-          window.VideoTagger?.core?.keepRecordingId?.();
-          if (typeof window.renderTagList === 'function') window.renderTagList();
-          if (typeof window.updateTimelineMarkers === 'function') window.updateTimelineMarkers(window._timelineTags);
-          if (typeof window.updateTagSummary === 'function') window.updateTagSummary();
-          window.markSaved();
-          showSaveStatus('');
-          alert(ui.message('Session loaded!'));
-        } catch (err) {
-          alert(ui.message('Failed to load session: {reason}', { reason: ui.message(err.message) }));
-        }
-      };
-      reader.readAsText(file);
-    });
-    input.click();
+}
+
+function parseSession(text) {
+  let data;
+  try { data = JSON.parse(text); } catch { throw new Error('Invalid session file.'); }
+  if (!data || !Array.isArray(data.tags)) throw new Error('Invalid session file.');
+  const vid = data.vid ?? '';
+  const source = data.videoSource ?? '';
+  if (typeof vid !== 'string' || typeof source !== 'string') throw new Error('Invalid recording details.');
+  const tags = data.tags.map(tag => {
+    if (!tag || typeof tag !== 'object') throw new Error('Invalid interval.');
+    const { start, end } = tag;
+    const label = tag.label ?? '9999';
+    const remarks = tag.remarks ?? '';
+    const labels = Array.isArray(label) ? label : [label];
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end < start ||
+        !labels.every(value => typeof value === 'string') || typeof remarks !== 'string') {
+      throw new Error('Invalid interval.');
+    }
+    return {
+      start, end, label: label || '9999', remarks,
+      languages: Array.isArray(tag.languages) ? tag.languages.filter(l => window.LANGUAGE_OPTIONS.includes(l)) : [],
+    };
   });
+  return { source, vid: vid.trim(), tags };
 }

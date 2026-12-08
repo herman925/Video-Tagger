@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const { readFile } = require('node:fs/promises');
 const path = require('node:path');
-const { withWorkbench } = require('./private-workbench.cjs');
+const { openSourcePicker, withWorkbench } = require('./private-workbench.cjs');
 
 async function checkTags(page, url, staged) {
   await page.addInitScript(staged => {
@@ -52,17 +52,35 @@ async function checkTags(page, url, staged) {
     const [download] = await Promise.all([page.waitForEvent('download'), byId('save-btn').click()]);
     return JSON.parse(await readFile(await download.path(), 'utf8'));
   }
+  async function checkSummary(expectedRows) {
+    await byId('review-summary-tab').click();
+    assert.ok(await byId('bench-summary').isVisible());
+    assert.ok(await byId('review-list').isHidden());
+    const actualRows = await byId('tag-summary-body').locator('tr').evaluateAll(rows =>
+      rows.map(row => [...row.cells].map(cell => cell.textContent)));
+    assert.deepEqual(actualRows, expectedRows);
+    assert.equal(await byId('summary-empty').isVisible(), expectedRows.length === 0);
+    await byId('bench-review-title').click();
+    assert.ok(await byId('review-list').isVisible());
+    assert.ok(await byId('bench-summary').isHidden());
+  }
   async function load(session) {
-    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), byId('load-btn').click()]);
-    await chooser.setFiles({ name: 'fixture.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(session)) });
-    await page.waitForFunction(vid => document.querySelector('#vid-input').value === vid, session.vid);
+    const chooser = await openSourcePicker(page, 'session');
+    const replace = dialog => dialog.type() === 'confirm' ? dialog.accept() : dialog.dismiss();
+    page.on('dialog', replace);
+    try {
+      await chooser.setFiles({ name: 'fixture.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(session)) });
+      await page.waitForFunction(vid => document.querySelector('#vid-input').value === vid, session.vid);
+    } finally {
+      page.off('dialog', replace);
+    }
   }
 
   await page.goto(url);
   await openMedia();
   await byId('vid-input').fill('CUSTOM-QA');
   await byId('open-add-tag-modal-btn').click();
-  assert.equal(await picker.getByLabel('Custom tag').count(), 1, 'Add Tags offers a custom name');
+  assert.equal(await picker.getByLabel('Custom tag').count(), 1, 'Browse tags offers a custom name');
   for (const name of [' oep ', '9999', 'VID', '雙;項']) {
     await add(picker, name);
     assert.equal(await picker.getByLabel('Custom tag').getAttribute('aria-invalid'), 'true');
@@ -70,7 +88,7 @@ async function checkTags(page, url, staged) {
   }
   await add(picker, '未存');
   assert.equal(await button(picker, '未存').getAttribute('aria-pressed'), 'true');
-  assert.equal(await byId('open-add-tag-modal-btn').textContent(), '+ Add Tags', 'badge counts only confirmed choices');
+  assert.equal(await byId('open-add-tag-modal-btn').textContent(), 'Browse tags', 'badge counts only confirmed choices');
   await button(picker, 'Cancel').click();
   await byId('open-add-tag-modal-btn').click();
   assert.equal(await button(picker, '未存').count(), 0);
@@ -81,15 +99,17 @@ async function checkTags(page, url, staged) {
   assert.equal(await button(picker, '開場').count(), 0);
   await input.press('Enter');
   await confirmChoices.click();
-  assert.equal(await byId('open-add-tag-modal-btn').textContent(), 'Edit Tags (1)');
+  assert.equal(await byId('open-add-tag-modal-btn').textContent(), 'Browse tags (1 selected)');
   assert.ok(await draftCancel.isEnabled(), 'Done enables Cancel for a label-only draft');
   await draftCancel.click();
-  assert.equal(await byId('open-add-tag-modal-btn').textContent(), '+ Add Tags');
+  assert.equal(await byId('open-add-tag-modal-btn').textContent(), 'Browse tags');
   await byId('open-add-tag-modal-btn').click();
   assert.equal(await button(picker, '開場').count(), 0, 'cancelled label stays out of the catalog');
   await add(picker, '開場');
   await confirmChoices.click();
+  await checkSummary([]);
   await mark(0.25, 0.5);
+  await checkSummary([['開場', '1']]);
   const session = await save();
   assert.deepEqual(session.tags.map(tag => tag.label), [['開場']]);
   await page.reload();
@@ -117,7 +137,7 @@ async function checkTags(page, url, staged) {
     const imported = { ...session, vid: 'IMPORTED-' + i,
       tags: labels.map((label, index) => ({ ...session.tags[0], start: index, end: index + 0.25, label })) };
     await load(imported);
-    assert.equal(await byId('open-add-tag-modal-btn').textContent(), '+ Add Tags');
+    assert.equal(await byId('open-add-tag-modal-btn').textContent(), 'Browse tags');
     await byId('open-add-tag-modal-btn').click();
     await picker.waitFor({ state: 'visible' });
     assert.deepEqual((await options(picker).allTextContents()).filter(label => relevant.has(label)), expected);
