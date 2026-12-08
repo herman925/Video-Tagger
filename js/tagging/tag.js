@@ -2,7 +2,7 @@
 (function(global) {
 'use strict';
 
-const LANGUAGE_OPTIONS = ['Cantonese', 'English', 'Mandarin'];
+const LANGUAGE_OPTIONS = [...SPREADSHEET_COLUMNS.languages];
 window.LANGUAGE_OPTIONS = LANGUAGE_OPTIONS;
 
 const PRESET_TAGS_URL = 'data/preset_tags.txt';
@@ -13,10 +13,9 @@ function comparePickerLabels(a, b) {
   return pickerCollator.compare(a, b) || (a < b ? -1 : a > b ? 1 : 0);
 }
 const tagNameKey = label => label.trim().normalize("NFKC").toLowerCase().normalize("NFC");
-// The CSV exporter writes tag names directly as column headers.
+// Tag names are used as spreadsheet column headers.
 const RESERVED_TAG_NAMES = new Set([
-  "9999", "Video Source", "VID", "Start (s)", "End (s)", "Start (HH:MM:SS.mmm)",
-  "End (HH:MM:SS.mmm)", ...LANGUAGE_OPTIONS, "Remarks"
+  "9999", ...SPREADSHEET_COLUMNS.recording, ...SPREADSHEET_COLUMNS.languages, SPREADSHEET_COLUMNS.remarks,
 ].map(tagNameKey));
 
 function customTagProblem(label) {
@@ -44,6 +43,7 @@ function initTags() {
   const cancelIntervalBtn = document.getElementById('cancel-interval-btn');
   const markStatus = document.getElementById('bench-mark-status');
   const openAddTagModalBtn = document.getElementById('open-add-tag-modal-btn');
+  const addTagModal = document.getElementById('add-tag-modal');
   const addInitialTagsList = document.getElementById('add-initial-tags-list');
 
   // Initialize timeline tags if not already initialized
@@ -449,8 +449,11 @@ function initTags() {
     });
   }
 
-  window.hasIntervalDraft = () => Boolean(tagInProgress || pendingTagsFromModal.length ||
-    window.sessionLanguages?.length || remarksInput?.value.trim());
+  window.hasIntervalDraft = () => {
+    const hasPickerDraft = addTagModal?.hidden === false && pendingTags.length > 0;
+    return Boolean(tagInProgress || pendingTagsFromModal.length || hasPickerDraft ||
+      window.sessionLanguages?.length || remarksInput?.value.trim());
+  };
 
   function updateDraftActions() {
     addIntervalBtn.disabled = tagInProgress?.end == null;
@@ -575,7 +578,6 @@ function initTags() {
   renderTagList();
   
   // Add Tag Modal (for initial tag setup before marking)
-  const addTagModal = document.getElementById('add-tag-modal');
   const addTagModalSaveBtn = document.getElementById('add-tag-modal-save-btn');
   const addTagModalCloseEls = document.querySelectorAll('[data-add-tag-close]');
 

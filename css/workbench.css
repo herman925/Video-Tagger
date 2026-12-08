@@ -177,8 +177,8 @@ html:has(.split-bench.player-active) { scroll-padding-top: 0; }
 .split-bench :is(.bench-panel, .bench-actions) button:not(.timeline-interval) { box-sizing: border-box; max-width: 100%; min-height: 44px; border: 1px solid var(--bench-edge); border-radius: 6px; padding: 4px 10px; background: var(--bench-paper); color: var(--bench-ink); font: 620 .875rem/1.2 'Segoe UI', system-ui, sans-serif; opacity: 1; box-shadow: none; text-transform: none; letter-spacing: normal; transform: none; }
 .split-bench .bench-actions button { display: inline-flex; align-items: center; gap: 7px; }
 .split-bench .bench-panel .play-btn { width: 44px; flex: 0 0 44px; padding: 0; }
-.play-btn .bench-icon + .bench-icon, .play-btn[aria-label='Pause audio'] .bench-icon:first-child { display: none; }
-.play-btn[aria-label='Pause audio'] .bench-icon + .bench-icon { display: block; }
+.play-btn .bench-icon + .bench-icon, .play-btn.is-playing .bench-icon:first-child { display: none; }
+.play-btn.is-playing .bench-icon + .bench-icon { display: block; }
 .split-bench .bench-panel :is(.speed-pill,.session-language-pill) { min-width: 44px; padding-inline: 6px; }
 .split-bench :is(.bench-panel, .bench-actions) button:not(:disabled):not(.timeline-interval):hover { background: var(--bench-soft); }
 .split-bench .bench-panel button[aria-pressed=true]:not(#audio-mode-toggle) { border-color: var(--bench-accent); color: var(--bench-accent); background: var(--bench-selected); }

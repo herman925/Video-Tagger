@@ -138,6 +138,7 @@
       } else if (!audioToggleBtn.querySelector('svg')) {
         ui.setText(audioToggleBtn, 'Play');
       }
+      audioToggleBtn.classList.remove('is-playing');
       ui.setAttr(audioToggleBtn, 'aria-label', 'Play audio');
       ui.setText(audioStatus, awaitingYouTube ? 'Loading…' : '00:00 / 00:00');
       if (audioProgress) {
@@ -208,6 +209,7 @@
     } else if (!audioToggleBtn.querySelector('svg')) {
       ui.setText(audioToggleBtn, isPlaying ? 'Pause' : 'Play');
     }
+    audioToggleBtn.classList.toggle('is-playing', isPlaying);
     ui.setAttr(audioToggleBtn, 'aria-label', isPlaying ? 'Pause audio' : 'Play audio');
 
     const elapsed = formatMediaTime(current) + (sourceType === 'html5' && document.body.classList.contains('local-media-active') && duration > 0

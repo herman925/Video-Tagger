@@ -81,7 +81,11 @@ async function sessionWorkflow(page) {
   assert.ok(saved.tags[0].languages.includes('Mandarin'));
   assert.equal(saved.tags[0].end, 5);
   assert.match(referenceCSV.toString(), /Cantonese,English,Mandarin/);
-  for (const locale of ['en', 'zh-Hant']) {
+  for (const [locale, play, pause] of [
+    ['en', 'Play audio', 'Pause audio'],
+    ['zh-Hant', '播放音訊', '暫停音訊'],
+    ['zh-Hans', '播放音频', '暂停音频'],
+  ]) {
     await picker.selectOption(locale);
     await page.locator('#bench-capture-title').click();
     await page.keyboard.press('?');
@@ -99,10 +103,19 @@ async function sessionWorkflow(page) {
     await page.waitForFunction(() => document.querySelector('video').currentTime === 8);
     await page.keyboard.press('Control+ArrowLeft');
     await page.waitForFunction(() => document.querySelector('video').currentTime === 0);
+    const playIcon = '[href="#bench-play"]';
+    const pauseIcon = '[href="#bench-pause"]';
+    await page.getByRole('button', { name: play }).locator(playIcon).waitFor({ state: 'visible' });
     await page.keyboard.press('Space');
     await page.waitForFunction(() => !document.querySelector('video').paused);
+    const pauseButton = page.getByRole('button', { name: pause });
+    await pauseButton.locator(pauseIcon).waitFor({ state: 'visible' });
+    assert.equal(await pauseButton.locator(playIcon).isVisible(), false, locale);
     await page.keyboard.press('Space');
     await page.waitForFunction(() => document.querySelector('video').paused);
+    const playButton = page.getByRole('button', { name: play });
+    await playButton.locator(playIcon).waitFor({ state: 'visible' });
+    assert.equal(await playButton.locator(pauseIcon).isVisible(), false, locale);
     await page.keyboard.press('ArrowRight');
     await page.waitForFunction(() => document.querySelector('video').currentTime >= 5);
     assert.deepEqual(await downloadBytes(page, '#save-btn'), referenceJSON);

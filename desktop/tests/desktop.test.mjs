@@ -6,6 +6,7 @@ import vm from 'node:vm';
 import { localizedContext, statusElement } from './localized-vm.mjs';
 
 const root = new URL('../../', import.meta.url);
+const spreadsheetUtils = readFileSync(new URL('js/core/utils.js', root), 'utf8');
 
 test('desktop staging has only local resources and uses a Windows-only YouTube entry', () => {
   assert.ok(existsSync(new URL('desktop/stage.mjs', root)), 'desktop stager is not implemented');
@@ -45,7 +46,9 @@ test('desktop CSV gets the exact UTF-8 bytes written by the web download', async
     const document = { getElementById: id => id === 'export-btn' ? button : null, createElement: () => ({ click() {} }), body: { appendChild() {}, removeChild() {} } };
     const URL = { createObjectURL(blob) { bytes = blob.arrayBuffer().then(Buffer.from); return 'blob:mock'; }, revokeObjectURL() {} };
     const script = desktop ? desktopScript : webScript;
-    vm.runInContext(`${script}\ninitExport();`, localizedContext({ window, document, URL, Blob, alert: assert.fail }));
+    const ctx = localizedContext({ window, document, URL, Blob, alert: assert.fail });
+    vm.runInContext(spreadsheetUtils, ctx);
+    vm.runInContext(`${script}\ninitExport();`, ctx);
     await handler();
     return { bytes: await bytes, invokeCount };
   };
@@ -84,6 +87,7 @@ test("Excel download is separate from CSV and preserves typed cells", async () =
     ],
   };
   const ctx = localizedContext({ window, document, URL: blobURL, Blob, TextEncoder, alert: assert.fail });
+  vm.runInContext(spreadsheetUtils, ctx);
   for (const path of ["xlsx.js", "export.js"]) {
     const script = new URL(path, scriptRoot);
     if (existsSync(script)) vm.runInContext(readFileSync(script, "utf8"), ctx);

@@ -77,17 +77,10 @@ function spreadsheetRows(tags, videoSource, vid, formatTimestamp) {
   const sortedTagLabels = Array.from(uniqueTagLabels).sort((a, b) => a.localeCompare(b));
 
   const headerParts = [
-    'Video Source',
-    'VID',
-    'Start (s)',
-    'End (s)',
-    'Start (HH:MM:SS.mmm)',
-    'End (HH:MM:SS.mmm)',
-    'Cantonese',
-    'English',
-    'Mandarin',
+    ...SPREADSHEET_COLUMNS.recording,
+    ...SPREADSHEET_COLUMNS.languages,
     ...sortedTagLabels,
-    'Remarks'
+    SPREADSHEET_COLUMNS.remarks,
   ];
 
   const rows = tags
@@ -97,16 +90,13 @@ function spreadsheetRows(tags, videoSource, vid, formatTimestamp) {
       const labels = normalizeLabels(tag.label);
       const tagPresence = sortedTagLabels.map(label => labels.includes(label) ? 1 : 0);
 
-      // Languages as 0/1 columns
       const languages = Array.isArray(tag.languages) ? tag.languages : [];
-      const cantonese = languages.includes('Cantonese') ? 1 : 0;
-      const english = languages.includes('English') ? 1 : 0;
-      const mandarin = languages.includes('Mandarin') ? 1 : 0;
+      const languagePresence = SPREADSHEET_COLUMNS.languages.map(language => languages.includes(language) ? 1 : 0);
 
       const remarks = (tag.remarks && tag.remarks.trim()) ? tag.remarks.trim() : '9999';
       return [videoSource, vid, tag.start || 0, tag.end || 0,
         formatTimestamp(tag.start), formatTimestamp(tag.end),
-        cantonese, english, mandarin, ...tagPresence, remarks];
+        ...languagePresence, ...tagPresence, remarks];
     });
   return { header: headerParts, rows };
 }
