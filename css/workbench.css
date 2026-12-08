@@ -56,6 +56,9 @@ html:has(.split-bench.player-active) { scroll-padding-top: 0; }
 .bench-file p { margin: 3px 0 0; color: var(--bench-muted); font-size: .8125rem; }
 .bench-file strong { color: var(--bench-ink); }
 .bench-actions, .bench-session { flex-wrap: wrap; }
+.bench-spreadsheet { flex: 0 0 100%; min-width: 0; }
+.spreadsheet-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+#csv-status { margin: .25rem 0 0; overflow-wrap: anywhere; }
 .bench-session { border-inline-start: 1px solid var(--bench-line); padding-inline-start: 10px; }
 .bench-session > span { font: .75rem var(--bench-mono); color: var(--bench-muted); }
 #session-save-status { flex: 0 0 100%; margin: 0; overflow-wrap: anywhere; }

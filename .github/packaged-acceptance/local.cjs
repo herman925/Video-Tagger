@@ -244,14 +244,17 @@ async function exportsAndLayout(app) {
   await p.locator('#audio-mode-toggle').click();
   await until(() => p.locator('#video').isVisible());
   await check('#14 remarks editor', async () => {
+    await native('resize', 370, 700);
     await p.locator('.bench-remarks').first().click();
-    const padding = await p.locator('#remarks-modal-text').evaluate(el => {
+    const field = await p.locator('#remarks-modal-text').evaluate(el => {
       const outer = el.parentElement.getBoundingClientRect(), inner = el.getBoundingClientRect();
-      return [Math.round(inner.left - outer.left), Math.round(outer.right - inner.right)];
+      const style = getComputedStyle(el);
+      return { left: inner.left - outer.left, right: outer.right - inner.right, focused: document.activeElement === el,
+        ring: style.outlineStyle === 'none' ? 0 : parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset) };
     });
     await p.locator('#remarks-cancel-btn').click();
-    report('Remarks field padding', 'Observed', `Left/right inset ${padding.join('/')} CSS px`);
-    assert.ok(padding.every(n => n > 0) && Math.abs(padding[0] - padding[1]) <= 2);
+    report('Remarks field padding', 'Observed', `Left/right inset ${field.left}/${field.right} CSS px, ring ${field.ring} CSS px`);
+    assert.ok(field.focused && field.ring >= 2 && Math.min(field.left, field.right) > field.ring && Math.abs(field.left - field.right) <= 1);
   });
   for (const [width, height] of [[1240, 880], [760, 880], [440, 700], [370, 460]]) {
     await check(`#5 and #8 workspace at ${width} px guest window`, async () => {
@@ -276,11 +279,18 @@ async function exportsAndLayout(app) {
   await native('resize', 1100, 780);
   const folder = path.join(work, 'spreadsheets');
   fs.mkdirSync(folder);
+  const spreadsheet = p.getByRole('group', {name: 'Spreadsheet export'});
+  const spreadsheetStatus = spreadsheet.getByRole('status');
   await check('Native CSV folder and exported bytes', async () => {
+    const initial = await spreadsheetStatus.innerText();
+    assert.match(initial, /^Spreadsheet folder: .+/);
     await picker(app, '#choose-csv-folder', null);
+    assert.equal(await spreadsheetStatus.innerText(), initial);
     await picker(app, '#choose-csv-folder', folder);
+    assert.equal(await spreadsheetStatus.innerText(), `Spreadsheet folder: ${folder}`);
     await p.locator('#export-btn').click();
     const file = await until(() => fs.readdirSync(folder).find(n => n.endsWith('.csv')));
+    await until(async () => (await spreadsheetStatus.innerText()) === `Saved CSV to ${path.join(folder, file)}`);
     const data = fs.readFileSync(path.join(folder, file));
     assert.equal(data.subarray(0, 3).toString('hex'), 'efbbbf');
     assert.ok(data.toString().includes(remark) && data.toString().includes(vid));
@@ -290,6 +300,7 @@ async function exportsAndLayout(app) {
   if (await xlsx.count()) await check('#13 spreadsheet export', async () => {
     await xlsx.first().click();
     const file = await until(() => fs.readdirSync(folder).find(n => n.endsWith('.xlsx')));
+    await until(async () => (await spreadsheetStatus.innerText()) === `Saved Excel workbook to ${path.join(folder, file)}`);
     const checked = await run('powershell.exe', ['-NoProfile', '-File', path.join(__dirname, 'workbook.ps1'), path.join(folder, file)], {timeout: 25000, windowsHide: true});
     return checked.stdout.trim();
   });

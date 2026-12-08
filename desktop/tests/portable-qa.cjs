@@ -97,7 +97,7 @@ async function metrics(pid) {
     await l('#local-video-input').setInputFiles(mp4);
     await wait(() => document.querySelector('video').readyState >= 2 && document.body.classList.contains('player-active'));
     await wait(() => !document.querySelector('#choose-csv-folder').disabled);
-    assert.equal(await l('#csv-folder').innerText(), defaultFolder);
+    assert.equal(await l('#csv-status').innerText(), `Spreadsheet folder: ${defaultFolder}`);
     assert.ok(!await exists(defaultFolder));
     assert.equal(await l('#bench-mode').innerText(), 'Audio-only — picture hidden');
     assert.equal(await l('#video').evaluate(v => v.checkVisibility({ opacityProperty: true, visibilityProperty: true })), false);
@@ -261,7 +261,7 @@ async function metrics(pid) {
     await fs.mkdir(custom);
     const picker = (folder) => chooseNativePath(l('#choose-csv-folder'), folder);
     await picker(null);
-    assert.equal(await l('#csv-folder').innerText(), defaultFolder);
+    assert.equal(await l('#csv-status').innerText(), `Spreadsheet folder: ${defaultFolder}`);
     evidence.pickerCancel = true;
     if (process.env.QA_SEED_CUSTOM_FOLDER === "1") {
       await current.stop();
@@ -270,7 +270,7 @@ async function metrics(pid) {
       evidence.pickerConfirm = "Not tested; preference seeded for the separate restart/write/reset checks";
     } else {
       await picker(custom);
-      assert.equal(await l("#csv-folder").innerText(), custom);
+      assert.equal(await l('#csv-status').innerText(), `Spreadsheet folder: ${custom}`);
       evidence.pickerConfirm = true;
       await current.stop();
     }
@@ -278,7 +278,7 @@ async function metrics(pid) {
     const p2 = current.page;
     await p2.locator('#local-video-input').setInputFiles(mp4);
     await p2.waitForFunction(() => document.body.classList.contains('player-active'));
-    await p2.waitForFunction(folder => document.querySelector('#csv-folder').textContent === folder, custom);
+    await p2.waitForFunction(folder => document.querySelector('#csv-status').textContent === `Spreadsheet folder: ${folder}`, custom);
     evidence.customPersistence = true;
     const load2 = p2.waitForEvent('filechooser');
     p2.on('dialog', d => { void d.accept().catch(() => {}); });
@@ -308,7 +308,7 @@ async function metrics(pid) {
     assert.equal((await fs.readdir(defaultFolder)).length, 2);
     evidence.unavailableCustom = { actionable: true, notRecreated: true, noDefaultFallback: true };
     await p2.locator('#reset-csv-folder').click();
-    await p2.waitForFunction(folder => document.querySelector('#csv-folder').textContent === folder, defaultFolder);
+    await p2.waitForFunction(folder => document.querySelector('#csv-status').textContent === `Spreadsheet folder: ${folder}`, defaultFolder);
     evidence.reset = true;
   } catch (e) {
     evidence.error = e.stack;
