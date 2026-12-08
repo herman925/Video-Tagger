@@ -198,6 +198,7 @@
 
     const origin = resolvePlayerOrigin();
     const playerVars = {
+      hl: document.documentElement.lang,
       playsinline: 1,
       modestbranding: 1,
       rel: 0,

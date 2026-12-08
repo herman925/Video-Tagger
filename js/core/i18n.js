@@ -1,6 +1,22 @@
 // Bind only application markup and explicit presentation messages. Session values never enter this registry.
 const ui = (() => {
   const bindings = new WeakMap();
+  const messageKeys = {
+    "recording.id": "Recording ID",
+    "interval.languages": "Interval languages",
+    "shortcuts.title": "Keyboard Shortcuts",
+    "shortcuts.close": "Close",
+    "shortcuts.playPause": "Play/Pause",
+    "shortcuts.markStart": "Set Start Marker",
+    "shortcuts.markEnd": "Set End Marker",
+    "shortcuts.show": "Show Help",
+    "shortcuts.seekBack1": "Seek Backward (1s)",
+    "shortcuts.seekForward1": "Seek Forward (1s)",
+    "shortcuts.seekBack5": "Seek Backward (5s)",
+    "shortcuts.seekForward5": "Seek Forward (5s)",
+    "shortcuts.seekBack30": "Seek Backward (30s)",
+    "shortcuts.seekForward30": "Seek Forward (30s)"
+  };
   const supported = ['en', 'zh-Hant', 'zh-Hans'];
   let locale = 'en';
 
@@ -61,11 +77,13 @@ const ui = (() => {
     visit(root, node => {
       if (node.nodeType === Node.TEXT_NODE) {
         if (node.parentElement?.closest('option, kbd, script, style, textarea, .material-symbols-outlined')) return;
-        const key = node.data.trim();
-        if (Object.hasOwn(interfaceMessages, key)) bind(node, '', node.data);
+        const hook = node.parentElement?.dataset.message;
+        const key = Object.hasOwn(messageKeys, hook) ? messageKeys[hook] : node.data;
+        if (Object.hasOwn(interfaceMessages, key.trim())) bind(node, '', key);
       } else if (node.nodeType === Node.ELEMENT_NODE) {
         for (const attr of ['aria-label', 'placeholder', 'title']) {
-          const key = node.getAttribute(attr);
+          const hook = attr === 'aria-label' ? node.dataset.messageLabel : undefined;
+          const key = Object.hasOwn(messageKeys, hook) ? messageKeys[hook] : node.getAttribute(attr);
           if (key && Object.hasOwn(interfaceMessages, key)) setAttr(node, attr, key);
         }
       }

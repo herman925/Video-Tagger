@@ -235,4 +235,7 @@ const interfaceMessages = {
   "Video mode": ["影片模式", "视频模式"],
   "Playback could not start. Try Play again, or use Home to open another file.": ["無法開始播放。請再次按「播放」，或返回首頁開啟其他檔案。", "无法开始播放。请再次点击“播放”，或返回首页打开其他文件。"],
   "Playback could not continue. You can save your tags before using Home to open another file.": ["無法繼續播放。你可以先儲存標籤，再返回首頁開啟其他檔案。", "无法继续播放。你可以先保存标签，再返回首页打开其他文件。"],
+  "You have unsaved changes. Press Cancel to return and click Save to preserve your tags, or press Leave to discard changes and close.": ["尚有未儲存的修改。請按「取消」返回並儲存標籤，或按「離開」捨棄修改並關閉。", "尚有未保存的更改。请按“取消”返回并保存标签，或按“离开”放弃更改并关闭。"],
+  "Video Tagger App": ["Video Tagger 影片標記工具", "Video Tagger 视频标记工具"],
+  "Video Tagger for Windows": ["Video Tagger Windows 版", "Video Tagger Windows 版"],
 };

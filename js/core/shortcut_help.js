@@ -92,8 +92,7 @@ function initShortcutHelp() {
   // Keyboard shortcut: ? to open
   document.addEventListener('keydown', (e) => {
     if (e.key === '?' && !e.ctrlKey && !e.altKey && !e.metaKey) {
-      const activeTag = document.activeElement?.tagName;
-      if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || document.activeElement?.isContentEditable) return;
+      if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || isEditingTagOrInput()) return;
       e.preventDefault();
       showModal();
     }

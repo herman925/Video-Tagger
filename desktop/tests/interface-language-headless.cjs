@@ -4,32 +4,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const root = path.resolve(__dirname, '../..');
-const origin = 'http://vt-fixture.invalid';
-const assets = [
-  'index.html', 'audioControls.js',
-  ...['main','tagging','video','modern','tags','tagsummary','shortcut_help','modals','compact-controls','workbench'].map(n => 'css/' + n + '.css'),
-  ...['core/namespace','core/i18n','core/messages','core/main','core/utils','core/shortcut','core/shortcut_help',
-    'player/state','player/dom','player/timeline','player/controller','player/youtubeController',
-    'tagging/tag','tagging/tagsummary','tagging/export','tagging/save'].map(n => 'js/' + n + '.js'),
-];
-
-async function openApp(browser, base = root, extra = [], setup) {
-  const context = await browser.newContext({ serviceWorkers: 'block', acceptDownloads: true });
-  const allowed = new Map([...assets, ...extra].map(name => [origin + '/' + name, path.join(base, name)]));
-  await context.route('**/*', route => {
-    if (route.request().method() !== 'GET') return route.abort();
-    if (route.request().url() === origin + '/data/preset_tags.txt') {
-      return route.fulfill({ contentType: 'text/plain', body: 'OEP\nFixture tag' });
-    }
-    const file = allowed.get(route.request().url());
-    return file ? route.fulfill({ path: file }) : route.abort();
-  });
-  if (setup) await context.addInitScript(setup);
-  const page = await context.newPage();
-  page.setDefaultTimeout(3500);
-  await page.goto(origin + '/index.html');
-  return page;
-}
+const { withWorkbench } = require('./private-workbench.cjs');
 
 // Eight seconds of synthetic PCM silence. No files from the user's machine are opened.
 function syntheticAudio() {
@@ -127,9 +102,11 @@ async function sessionWorkflow(page) {
 }
 
 (async () => {
-  const browser = await chromium.launch({ headless: true, executablePath: process.env.VT_QA_CHROMIUM });
-  try {
-    const page = await openApp(browser);
+  await withWorkbench(false, async (page, url) => {
+    page.setDefaultTimeout(4500);
+    // Exercise actual downloads through the supported fallback without invoking an OS picker.
+    await page.addInitScript(() => { window.showSaveFilePicker = undefined; });
+    await page.goto(url);
     for (const [locale, open, help] of [
       ['en', 'Open', 'Keyboard Shortcuts'],
       ['zh-Hant', '開啟', '鍵盤快速鍵'],
@@ -138,6 +115,9 @@ async function sessionWorkflow(page) {
       await page.locator('#interface-language').selectOption(locale);
       assert.equal(await page.locator('html').getAttribute('lang'), locale);
       assert.equal(await page.locator('#load-youtube-btn').innerText(), open);
+      await page.locator('#interface-language').focus();
+      await page.keyboard.press('?');
+      assert.equal(await page.locator('#shortcut-help-modal').isVisible(), false);
       await page.locator('[data-keyboard-help]').click();
       assert.equal(await page.locator('#shortcut-modal-title').innerText(), help);
       assert.ok(await page.locator('kbd').allTextContents().then(keys => keys.includes('I') && keys.includes('O')));
@@ -145,14 +125,17 @@ async function sessionWorkflow(page) {
     }
     console.log('PASS language picker and keyboard help in three languages');
     await sessionWorkflow(page);
-    const desktop = await openApp(browser, path.join(root, 'desktop/generated'),
-      ['bench-init.js', 'desktop-export.js', 'desktop-youtube.js', 'desktop.css'], () => {
-        window.__TAURI__ = { core: { async invoke(command) {
-          if (command === 'csv_folder') return 'C:/fixture/Open';
-          if (command === 'choose_csv_folder') throw 'Could not read or update the CSV folder setting: fixture detail. Try Use default folder or check your app settings permissions.';
-          throw Error('unexpected native command');
-        } } };
-      });
+  });
+  await withWorkbench(true, async (desktop, url) => {
+    desktop.setDefaultTimeout(4500);
+    await desktop.addInitScript(() => {
+      window.__TAURI__ = { core: { async invoke(command) {
+        if (command === 'csv_folder') return 'C:/fixture/Open';
+        if (command === 'choose_csv_folder') throw 'Could not read or update the CSV folder setting: fixture detail. Try Use default folder or check your app settings permissions.';
+        throw Error('unexpected native command');
+      } } };
+    });
+    await desktop.goto(url);
     await desktop.locator('#interface-language').selectOption('zh-Hant');
     assert.equal(await desktop.locator('#desktop-youtube-open').innerText(), '開啟 YouTube');
     assert.equal(await desktop.locator('#choose-csv-folder').textContent(), '選擇資料夾');
@@ -167,13 +150,16 @@ async function sessionWorkflow(page) {
     await desktop.locator('#interface-language').selectOption('zh-Hant');
     assert.match(await desktop.locator('#csv-status').innerText(), /無法讀取或更新 CSV 資料夾設定：fixture detail/);
     console.log('PASS staged Windows controls and live status switch with simulated native bridge');
+  });
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.VT_QA_CHROMIUM });
+  try {
     const child = await browser.newContext({ serviceWorkers: 'block' });
     const playerOrigin = 'https://vt-player.invalid';
     const playerFiles = new Map(['index.html', 'player.js', 'player.css'].map(name =>
       [playerOrigin + '/' + name, path.join(root, 'desktop-player/v1', name)]));
     await child.route('**/*', route => {
       const file = playerFiles.get(route.request().url());
-      return file ? route.fulfill({ path: file }) : route.abort();
+      return file && route.request().method() === 'GET' ? route.fulfill({ path: file }) : route.abort();
     });
     await child.addInitScript(() => {
       const bridge = new EventTarget();
