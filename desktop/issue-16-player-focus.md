@@ -27,6 +27,8 @@ Keep the player's keyboard handling enabled. YouTube documents I for Miniplayer 
 
 Run this sequence separately in each exact package with guest OS input. Record package SHA, WebView2 version, focused control, pending mark and interval count. Windows Sandbox was absent locally and this account lacked Hyper-V guest access.
 
+The browser observations above used the workflow at `4cddb32`, where Mark End added a row. In a build containing #9, Mark End records the draft endpoint. For each valid pair in the steps below, verify that the row count stays the same until you activate **Add Interval**, then increases by exactly one.
+
 1. Open the generated clip, enter a fixture VID and play in video mode. Press I, wait for time to advance, then O. Repeat after clicking the picture. Expect two intervals. Type `io ` in Remarks and verify the count stays at two.
 2. Open the official sample, start playback and confirm the clock advances. Mark one interval from the workbench. Click the live child. Press I and O separately and record the focus and mark state after each. Check K, Space on a play/pause control, and an arrow on the seek bar. Player behavior and typing should remain available without adding marks.
 3. Tab or Shift+Tab back to the marking controls. Check visible focus and activate the pair with Enter, then with the pointer. Expect one new interval per pair. After seeking, wait for the clock to advance before marking. In one browser run a buffering timestamp moved backwards and the workbench correctly rejected the end time. Record a blocked playback or focus return as a failed or untested step.
