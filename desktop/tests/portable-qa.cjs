@@ -196,10 +196,31 @@ async function metrics(pid) {
       }), target));
     }
     evidence.seekFrame = delays;
-    await c.send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads });
-    await l('#save-btn').click();
-    const json = path.join(downloads, `${basename}.json`);
-    for (let i = 0; !(await exists(json)) && i < 50; i++) await nap(100);
+    async function chooseNativePath(button, destination, sessionSave = false) {
+      const helper = path.join(__dirname, 'pick-csv-folder.ps1');
+      const picker = spawn('powershell.exe', ['-NoProfile', '-File', helper, '-AppPid', String(current.proc.pid),
+        ...(sessionSave ? ['-SessionSave'] : []), ...(destination ? ['-Folder', destination] : ['-Cancel'])], { windowsHide: true });
+      let logs = '';
+      picker.stdout.on('data', data => { logs += data; });
+      picker.stderr.on('data', data => { logs += data; });
+      await Promise.all([
+        new Promise((resolve, reject) => {
+          picker.on('error', reject);
+          picker.on('close', code => code === 0 ? resolve() : reject(Error(logs)));
+        }),
+        button.evaluate(btn => btn.click()),
+      ]);
+      await wait(id => !document.getElementById(id).disabled, await button.getAttribute('id'));
+    }
+    const save = l('#save-btn');
+    await chooseNativePath(save, null, true);
+    assert.match(await l('#session-save-status').innerText(), /No file selected or saved/);
+    assert.equal(await p.evaluate(() => hasUnsavedChanges), true);
+    assert.deepEqual(await fs.readdir(downloads), []);
+    const json = path.join(downloads, 'first session.json');
+    await chooseNativePath(save, json, true);
+    assert.ok((await l('#session-save-status').innerText()).includes(json));
+    assert.equal(await p.evaluate(() => hasUnsavedChanges), false);
     const content = await fs.readFile(json);
     const session = JSON.parse(content);
     assert.deepEqual(Object.keys(session), ['videoSource', 'vid', 'tags']);
@@ -219,13 +240,11 @@ async function metrics(pid) {
     await wait(() => window._timelineTags.length === 1);
     assert.equal(await l('#vid-input').inputValue(), VID);
     assert.equal(await l('.timeline-interval').count(), 1);
-    await fs.mkdir(path.join(downloads, 'again'));
-    await c.send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: path.join(downloads, 'again') });
-    await l('#save-btn').click();
-    const second = path.join(downloads, 'again', `${basename}.json`);
-    for (let i = 0; !(await exists(second)) && i < 50; i++) await nap(100);
+    const second = path.join(downloads, 'reopened session.json');
+    await chooseNativePath(save, second, true);
+    assert.ok((await l('#session-save-status').innerText()).includes(second));
     assert.deepEqual(await fs.readFile(second), content);
-    evidence.json = { bytes: content.length, byteIdentical: true };
+    evidence.json = { bytes: content.length, byteIdentical: true, canceled: true };
     assert.equal(await p.evaluate(() => !performance.getEntriesByType('resource').some(r => /^https?:/.test(r.name) && !r.name.includes('.localhost/'))), true);
     assert.deepEqual(current.outside, []);
     assert.deepEqual(current.errors, []);
@@ -235,21 +254,7 @@ async function metrics(pid) {
 
     const custom = path.join(out, 'custom CSV 資料');
     await fs.mkdir(custom);
-    async function picker(folder) {
-      const helper = path.join(__dirname, 'pick-csv-folder.ps1');
-      const picker = spawn('powershell.exe', ['-NoProfile', '-File', helper, '-AppPid', String(current.proc.pid), ...(folder ? ['-Folder', folder] : ['-Cancel'])], { windowsHide: true });
-      let logs = '';
-      picker.stdout.on('data', data => { logs += data; });
-      picker.stderr.on('data', data => { logs += data; });
-      const done = new Promise((resolve, reject) => {
-        picker.on('error', reject);
-        picker.on('close', code => code === 0 ? resolve() : reject(Error(logs)));
-      });
-      done.catch(() => {});
-      await current.page.locator('#choose-csv-folder').evaluate(btn => btn.click());
-      await done;
-      await current.page.waitForFunction(() => !document.querySelector('#choose-csv-folder').disabled);
-    }
+    const picker = (folder) => chooseNativePath(l('#choose-csv-folder'), folder);
     await picker(null);
     assert.equal(await l('#csv-folder').innerText(), defaultFolder);
     evidence.pickerCancel = true;

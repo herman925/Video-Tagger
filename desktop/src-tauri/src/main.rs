@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod csv_file;
+mod session_file;
 mod youtube;
 
 use std::{fs, io::{self, Read, Write}, path::{Path, PathBuf}, sync::atomic::{AtomicBool, Ordering}};
@@ -121,6 +122,7 @@ async fn export_csv(state: State<'_, Destinations>, stem: String, text: String) 
 fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![csv_folder, choose_csv_folder, reset_csv_folder, export_csv,
+            session_file::save_session_json,
             youtube::youtube_open, youtube::youtube_snapshot, youtube::youtube_control, youtube::youtube_close])
         .on_window_event(|window, event| {
             if window.label() == "main" && matches!(event, tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed) {

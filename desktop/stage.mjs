@@ -42,9 +42,7 @@ html = change(html, /<div class="bench-mode-actions">/, '<p id="desktop-youtube-
 html = change(html, /<script src="js\/tagging\/export\.js">/, '<script src="desktop-export.js"></script>\n  <script src="js/tagging/export.js">');
 html = change(html, /<link rel="stylesheet" href="css\/workbench\.css">/,
   '$&\n  <link rel="stylesheet" href="desktop.css">');
-html = change(html, /<\/div>\s*<\/div>\s*<\/section>\s*<div id="video-layout"/, `</div>
-        </div>
-        <div class="desktop-export" aria-label="CSV export destination">
+html = change(html, /<\/section>\s*<div id="video-layout"/, `<div class="desktop-export" aria-label="CSV export destination">
           <p>CSV folder: <bdi id="csv-folder">Checking…</bdi></p>
           <div class="desktop-export-actions">
             <button id="choose-csv-folder" type="button" class="btn-outline">Choose folder</button>
