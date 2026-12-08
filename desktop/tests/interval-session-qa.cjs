@@ -89,7 +89,12 @@ async function checkIntervalSession(page, desktop) {
     await message.accept();
     return text;
   };
+  const picking = page.waitForEvent('filechooser');
+  await control('load-btn').click();
+  await (await picking).setFiles([]);
+  assert.ok(await add.isEnabled());
   assert.match(await load({ tags: [], vid: 42 }), /failed/i);
+  assert.match(await load({ tags: [42], vid: 'BAD' }), /failed/i);
   assert.deepEqual(await rows.allInnerTexts(), before);
   assert.ok(await add.isEnabled(), 'A failed replacement preserves the draft');
   await control('save-btn').click();
@@ -103,6 +108,18 @@ async function checkIntervalSession(page, desktop) {
   await remarks.fill('Details before marking');
   assert.ok(await unloadWarns(), 'Unmarked details also belong to the draft');
   await cancel.click();
+  assert.equal(await unloadWarns(), false);
+
+  await remarks.fill('Home reset fixture');
+  await page.getByRole('button', { name: 'Home', exact: true }).click();
+  assert.ok(await control('local-video-input').isVisible());
+  assert.equal(await unloadWarns(), false);
+  assert.equal(await rows.count(), 0);
+  assert.ok(await cancel.isDisabled());
+  await control('local-video-input').setInputFiles({
+    name: 'invalid.webm', mimeType: 'video/webm', buffer: Buffer.from('Invalid fixture'),
+  });
+  await control('local-media-error').filter({ hasText: /could not be opened/i }).waitFor();
   assert.equal(await unloadWarns(), false);
 }
 module.exports = { checkIntervalSession };

@@ -185,15 +185,25 @@ async function interval(app) {
     customApplied = true;
   }
   await p.locator('#add-tag-modal-save-btn').click();
-  await p.locator('#tag-remarks-input').fill(remark);
+  const reviewsDrafts = await add(p).count() > 0;
+  await p.locator('#tag-remarks-input').fill(reviewsDrafts ? 'Draft note' : remark);
   await seek(p, 2);
   await p.locator('#start-tag-btn').click();
   await seek(p, 5);
   await p.locator('#end-tag-btn').click();
-  if (await add(p).count()) {
+  if (reviewsDrafts) {
     assert.equal(await rows(p).count(), 0);
-    await add(p).click();
-    report('#9 endpoint and commit', 'Executed', 'No row until Add Interval');
+    await p.locator('#tag-remarks-input').fill(remark);
+    await add(p).dblclick();
+    assert.equal(await rows(p).count(), 1);
+    const committed = await rows(p).innerText();
+    await p.locator('#start-tag-btn').click();
+    await p.locator('#end-tag-btn').click();
+    await p.locator('#tag-remarks-input').fill('Canceled note');
+    await p.getByRole('button', { name: 'Cancel', exact: true }).click();
+    assert.equal(await rows(p).innerText(), committed);
+    assert.equal(await p.locator('#vid-input').inputValue(), vid);
+    report('#9 endpoint and commit', 'Executed', 'Reviewed remarks, added once, and canceled a second draft while keeping the first interval');
   } else report('#9 endpoint and commit', 'Unavailable', 'Legacy Mark End commits immediately');
   assert.equal(await rows(p).count(), 1);
   assert.match(await rows(p).innerText(), /測試記錄/);

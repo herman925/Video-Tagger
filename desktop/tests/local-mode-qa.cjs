@@ -91,6 +91,12 @@ async function checkLocalModes(page, fixture = path.join(__dirname, 'fixtures/lo
   assert.equal(await page.locator('#vid-input').inputValue(), 'MODE-QA');
   assert.equal(await page.locator('#timeline-start-dot').count(), 1);
   assert.ok(await page.locator('#end-tag-btn').isEnabled());
+  await seek(0.25);
+  await click('end-tag-btn');
+  assert.match(await page.locator('#bench-mark-status').innerText(), /end cannot be before start/i);
+  assert.ok(await page.locator('#add-interval-btn').isDisabled());
+  assert.ok(await page.locator('#end-tag-btn').isEnabled());
+  assert.equal(await rows.first().innerText(), committed);
   await seek(0.75);
   await click('end-tag-btn');
   assert.equal(await rows.count(), 1);

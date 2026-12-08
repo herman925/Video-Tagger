@@ -124,7 +124,9 @@ function initSaveLoad() {
           const source = data.videoSource ?? '';
           if (typeof vid !== 'string' || typeof source !== 'string') throw new Error('Invalid recording details.');
           const tags = data.tags.map(tag => {
-            const { start = 0, end = 0, label = '9999', remarks = '' } = tag;
+            const { start, end } = tag;
+            const label = tag.label ?? '9999';
+            const remarks = tag.remarks ?? '';
             const labels = Array.isArray(label) ? label : [label];
             if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end < start ||
                 !labels.every(value => typeof value === 'string') || typeof remarks !== 'string') {
