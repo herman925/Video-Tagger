@@ -99,7 +99,7 @@ async function metrics(pid) {
     await wait(() => !document.querySelector('#choose-csv-folder').disabled);
     assert.equal(await l('#csv-folder').innerText(), defaultFolder);
     assert.ok(!await exists(defaultFolder));
-    assert.equal(await l('#bench-mode').innerText(), 'Audio only');
+    assert.equal(await l('#bench-mode').innerText(), 'Audio-only — picture hidden');
     assert.equal(await l('#video').evaluate(v => v.checkVisibility({ opacityProperty: true, visibilityProperty: true })), false);
     await l('#play-pause-btn').click();
     await wait(() => document.querySelector('video').currentTime > .5);

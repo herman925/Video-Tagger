@@ -56,6 +56,8 @@ On Windows with Excel installed, run `pwsh -File desktop/tests/verify-excel-expo
 
 From the repository root, run `node desktop/stage.mjs`, then `node desktop/tests/youtube-inline-headless.cjs` with Playwright and Chromium installed. Set `PLAYWRIGHT_MODULE` if Playwright is outside the project. The test loads the web and staged Windows workbenches from an explicit asset list and plays a generated eight-second VP8/Opus recording. It checks both local mode switches, the playhead, saved intervals, and pending edits. The inline Windows YouTube check uses a simulated native bridge.
 
+Run `node desktop/tests/local-playback-headless.cjs chrome` and `node desktop/tests/local-playback-headless.cjs msedge` for the web MP4 checks. The bundled six-second test pattern has H.264 video and an AAC tone. The checks measure decoded audio samples, inspect a video frame after seeking, and open a valid file after a corrupt one. Late decoder and Play request failures are simulated. Physical speaker output requires a listening check.
+
 For packaged playback checks, call `checkLocalModes(page)` from `tests/local-mode-qa.cjs` on the initial WebView2 page of each edition in a disposable Windows environment.
 
 ## Portable test

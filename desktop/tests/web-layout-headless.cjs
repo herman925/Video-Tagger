@@ -42,7 +42,7 @@ async function exercise(page, url, live) {
   if (live) page.once('dialog', dialog => dialog.accept('ks2.0'));
   await page.locator('#audio-mode-toggle').click();
   const picture = live ? '#youtube-container iframe' : '#video';
-  assert.equal(await page.locator('#bench-mode').textContent(), 'Video');
+  assert.equal(await page.locator('#bench-mode').textContent(), 'Video mode');
   await page.locator('#vid-input').fill('LAYOUT-FIXTURE');
   for (const [w,h] of [[1240,880], [760,880], [440,700], [370,460]]) {
     await checkLayout(page, picture, w, h);
