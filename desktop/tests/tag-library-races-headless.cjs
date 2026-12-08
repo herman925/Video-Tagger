@@ -77,7 +77,7 @@ test('a pending save prevents a second edit and keeps a failed entry available f
       assert.equal(await page.locator('#library-list li').count(), 0);
     }
   }
-  await page.getByRole('button', {name:'First', exact:true}).waitFor();
+  await page.locator('#add-tag-modal').getByRole('button', {name:'First', exact:true}).waitFor();
   await page.locator('#open-library').click();
   await page.locator('#library-add').click();
   await input.fill('Second');
@@ -114,7 +114,7 @@ test('a delayed failed inline creation leaves the current query actionable', () 
   const create = page.getByRole('button', {name:'Create “New label”'});
   assert.ok(await create.isVisible());
   await create.click();
-  await page.locator('#draft-selected-tags').filter({hasText:'New label'}).waitFor();
+  await page.locator('#draft-selected-tags').filter({hasText:'New label'}).waitFor({state:'attached'});
 }));
 
 test('a delayed refresh keeps an open row menu and its focused action when other rows change', () => withMedia(async page => {
@@ -202,6 +202,7 @@ test('Browse refresh keeps keyboard focus on the same match and falls back to se
     await search.fill('Stable');
     await search.press('ArrowDown');
     assert.ok(await stable.evaluate(el => el === document.activeElement));
+    await page.waitForFunction(() => typeof window.releaseStorage === 'function');
     await resumeStorage(page);
     assert.ok(await (remove ? search : stable).evaluate(el => el === document.activeElement));
   }

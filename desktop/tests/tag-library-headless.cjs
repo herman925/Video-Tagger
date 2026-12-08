@@ -161,6 +161,9 @@ async function exercise(page, url, staged) {
       for (const first of [true, false]) await withWorkbench(true, async (page, url) => {
         await page.goto(url);
         await page.locator('#local-video-input').setInputFiles(path.join(__dirname,'fixtures/local-mode.webm'));
+        if (!first) {
+          await page.locator('#draft-tag-options').getByRole('button', {name:'Across restarts', exact:true, pressed:false}).waitFor();
+        }
         await page.locator('#open-add-tag-modal-btn').click();
         const picker = page.locator('#add-tag-modal');
         await picker.getByRole('searchbox').fill('Across restarts');

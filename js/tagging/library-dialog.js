@@ -6,7 +6,8 @@ window.VideoTagger.tagging.initLibraryDialog = function ({snapshot, refresh, cha
   const form = id('form'), input = id('input'), status = id('status');
   const controls = id('controls');
   let menu, renaming, archived = false, composing = false, view = 0;
-  let notifyPicker, retryOnOpen = false;
+  let returnToOrigin = returnToPicker;
+  let notifyOrigin, retryOnOpen = false;
 
   function closeMenu(restoreFocus = false) {
     if (!menu) return;
@@ -127,7 +128,7 @@ window.VideoTagger.tagging.initLibraryDialog = function ({snapshot, refresh, cha
       if (!form.hidden) input.setAttribute('aria-invalid', 'true');
     } finally {
       controls.disabled = false;
-      if (modal.hidden) notifyPicker?.(failure);
+      if (modal.hidden) notifyOrigin?.(failure);
       else if (document.activeElement === status) {
         const defaultFocus = archived ? id('back') : id('add');
         (form.hidden ? defaultFocus : input).focus({preventScroll:true});
@@ -172,10 +173,10 @@ window.VideoTagger.tagging.initLibraryDialog = function ({snapshot, refresh, cha
   id('back').onclick = () => { resetTools(); archived = false; render(); id('more').focus(); };
   function close() {
     ++view;
-    // Keep a pending edit intact. Its result is also delivered to the visible picker.
+    // Keep a pending edit intact and deliver its result to the view that opened the manager.
     if (!controls.disabled) resetTools();
     modal.hidden = true;
-    notifyPicker = returnToPicker();
+    notifyOrigin = returnToOrigin();
   }
   for (const button of modal.querySelectorAll('[data-library-close]')) button.onclick = close;
   modal.addEventListener('click', event => {
@@ -191,8 +192,9 @@ window.VideoTagger.tagging.initLibraryDialog = function ({snapshot, refresh, cha
       else close();
     }
   });
-  return async function open(startWithPacks = false) {
+  return async function open(startWithPacks = false, onClose = returnToPicker) {
     const started = ++view;
+    returnToOrigin = onClose;
     modal.hidden = false;
     if (controls.disabled || retryOnOpen) {
       retryOnOpen = false;
