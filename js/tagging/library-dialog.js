@@ -5,8 +5,8 @@ window.VideoTagger.tagging.initLibraryDialog = function ({snapshot, refresh, cha
   const modal = document.getElementById('manage-tags-modal');
   const form = id('form'), input = id('input'), status = id('status');
   const controls = id('controls');
-  const done = modal.querySelector('.modal-footer button');
   let menu, renaming, archived = false, composing = false, view = 0;
+  let closeAfterSave = false;
 
   function closeMenu(restoreFocus = false) {
     if (!menu) return;
@@ -110,24 +110,25 @@ window.VideoTagger.tagging.initLibraryDialog = function ({snapshot, refresh, cha
   }
   async function apply(editState, success, prepare) {
     if (controls.disabled) return;
-    const started = view;
     ui.setText(status, 'Updating tags…');
     status.focus({preventScroll:true});
     controls.disabled = true;
     try {
       const data = prepare && await prepare();
       await change(state => editState(state, data));
-      if (view !== started) { if (!modal.hidden) render(); return; }
       resetTools();
       render();
       ui.setText(status, success);
     } catch (error) {
-      if (view !== started) return;
+      closeAfterSave = false;
       reportError(status, error);
       if (!form.hidden) input.setAttribute('aria-invalid', 'true');
     } finally {
       controls.disabled = false;
-      if (view === started && document.activeElement === status) {
+      if (closeAfterSave) {
+        closeAfterSave = false;
+        close();
+      } else if (document.activeElement === status) {
         const defaultFocus = archived ? id('back') : id('add');
         (form.hidden ? defaultFocus : input).focus({preventScroll:true});
       }
@@ -170,6 +171,11 @@ window.VideoTagger.tagging.initLibraryDialog = function ({snapshot, refresh, cha
   id('archived').onclick = () => { resetTools(); archived = true; render(); id('back').focus(); };
   id('back').onclick = () => { resetTools(); archived = false; render(); id('more').focus(); };
   function close() {
+    if (controls.disabled) {
+      closeAfterSave = true;
+      status.focus({preventScroll:true});
+      return;
+    }
     ++view;
     resetTools();
     modal.hidden = true;
@@ -195,8 +201,7 @@ window.VideoTagger.tagging.initLibraryDialog = function ({snapshot, refresh, cha
     resetTools();
     render();
     modal.hidden = false;
-    if (controls.disabled) done.focus();
-    else if (startWithPacks) showStarters();
+    if (startWithPacks) showStarters();
     else id('add').focus();
     try {
       await refresh();

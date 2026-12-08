@@ -60,14 +60,18 @@ test('a pending save prevents a second edit and keeps a failed entry available f
     assert.ok(await page.locator('#library-add').isDisabled());
     await page.keyboard.press('Enter');
     assert.ok(await page.locator('#manage-tags-modal').isVisible(), 'Repeated submit leaves the pending edit open');
+    await page.locator('#manage-tags-modal').getByRole('button', {name:'Done'}).click();
     await resumeStorage(page);
     if (fail) {
       await page.getByText(/Synthetic quota failure/).waitFor();
       assert.equal(await input.inputValue(), 'First');
       assert.ok(await input.isEnabled());
+      assert.ok(await input.evaluate(el => el === document.activeElement), 'A failed write keeps the edit ready for retry');
       assert.equal(await page.locator('#library-list li').count(), 0);
     }
   }
+  await page.getByRole('button', {name:'First', exact:true}).waitFor();
+  await page.locator('#open-library').click();
   await page.locator('#library-add').click();
   await input.fill('Second');
   await save.click();
