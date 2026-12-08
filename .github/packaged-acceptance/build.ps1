@@ -6,6 +6,30 @@ if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hoste
     $env:VT_EDITION -notin @('installed', 'portable')) { throw 'Requires the disposable integration runner.' }
 if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Checkout does not match the push.' }
 $work = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'vt-acceptance')).FullName
+# Evergreen is a prerequisite of both distributions. A window on Server can be
+# the missing-runtime dialog, so check the runtime independently of window creation.
+function Get-WebViewVersion {
+    $id = '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+    foreach ($key in @("HKLM:/SOFTWARE/WOW6432Node/Microsoft/EdgeUpdate/Clients/$id",
+                       "HKCU:/Software/Microsoft/EdgeUpdate/Clients/$id")) {
+        $pv = Get-ItemPropertyValue -LiteralPath $key -Name pv -ErrorAction SilentlyContinue
+        if ($pv -match '^\d+\.\d+\.\d+\.\d+$' -and [version]$pv -gt [version]'0.0.0.0') { return $pv }
+    }
+}
+$runtime = Get-WebViewVersion
+$origin = 'preinstalled'
+if (!$runtime) {
+    $bootstrap = Join-Path $work 'MicrosoftEdgeWebview2Setup.exe'
+    Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $bootstrap
+    $signature = Get-AuthenticodeSignature -LiteralPath $bootstrap
+    if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation(?:,|$)') { throw 'WebView2 bootstrapper signature mismatch.' }
+    $install = Start-Process -FilePath $bootstrap -ArgumentList '/silent /install' -WindowStyle Hidden -PassThru
+    if (!$install.WaitForExit(150000)) { throw 'Evergreen bootstrapper timed out.' }
+    $runtime = Get-WebViewVersion
+    if (!$runtime) { throw "No registered WebView2 Runtime after bootstrapper exit $($install.ExitCode)." }
+    $origin = 'installed on disposable runner'
+}
+Write-Output "WebView2 Evergreen $runtime ($origin)"
 $env:CARGO_TARGET_DIR = Join-Path $work 'target'
 $target = 'x86_64-pc-windows-msvc'
 npm.cmd --prefix desktop ci --ignore-scripts --no-audit --no-fund
@@ -37,7 +61,7 @@ if ($env:VT_EDITION -eq 'installed') {
     if (!(Test-Path -LiteralPath (Join-Path $extracted 'video-tagger-cleanup.exe'))) { throw 'Portable cleanup utility missing.' }
 }
 $built = Join-Path $env:CARGO_TARGET_DIR "$target/release/video-tagger.exe"
-if ((Get-FileHash -LiteralPath $exe).Hash -ne (Get-FileHash -LiteralPath $built).Hash) { throw 'Package executable differs from build.' }
+& node (Join-Path $PSScriptRoot 'verify-payload.cjs') $built $exe $env:VT_EDITION
 $fixture = Join-Path $work 'fixture.mp4'
 if (Test-Path -LiteralPath 'desktop/tests/fixtures/known-good.mp4') {
     Copy-Item -LiteralPath 'desktop/tests/fixtures/known-good.mp4' -Destination $fixture

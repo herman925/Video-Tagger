@@ -26,8 +26,8 @@ async function check(name, fn) {
   catch (e) {
     const classification = e.name === 'TimeoutError' ? 'timed out' :
       e.code === 'ERR_ASSERTION' ? 'assertion failed' : 'operation failed';
-    const line = /(?:local|runtime|run|youtube)\.cjs:(\d+):/.exec(e.stack || '')?.[0];
-    report(name, 'FAILED', `${classification}${line ? ' at ' + line.slice(0, -1) : ''}`);
+    const sites = [...(e.stack || '').matchAll(/(?:local|runtime|run|youtube)\.cjs:\d+:\d+/g)].map(m => m[0]);
+    report(name, 'FAILED', `${classification} ${sites.slice(0, 2).join(' via ')}`);
     return false;
   }
 }
@@ -42,15 +42,16 @@ async function until(fn, ms = 6000) {
   const err = new Error(); err.name = 'TimeoutError'; throw err;
 }
 
-async function open() {
+async function open(livePlayer) {
   const socket = net.createServer();
   await new Promise((r, reject) => socket.on('error', reject).listen(0, '127.0.0.1', r));
   const port = socket.address().port;
   await new Promise(r => socket.close(r));
   const env = { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:
-    `--remote-debugging-address=127.0.0.1 --remote-debugging-port=${port}` };
+    `--remote-debugging-port=${port}` };
   // The real child verifies its separate WebView2 profile. Keep that behavior enabled.
   delete env.WEBVIEW2_USER_DATA_FOLDER;
+  if (!livePlayer) env.WEBVIEW2_USER_DATA_FOLDER = fs.mkdtempSync(path.join(work, 'local-profile-'));
   const app = spawn(process.env.VT_EXE, [], { env, stdio: 'ignore' });
   const started = new Promise((r, reject) => app.once('spawn', r).once('error', reject));
   await started;
@@ -68,13 +69,30 @@ async function open() {
         .catch(() => 'Win32 window or input desktop unavailable');
       report('Guest desktop', session.startsWith('session=') ? 'Observed' : 'Unavailable', session);
     }
-    const local = url => /^http:\/\/tauri\.localhost\/(?:index\.html)?$/.test(url);
-    await until(async () => {
+    const local = value => {
+      try {
+        const u = new URL(value);
+        return u.origin === 'http://tauri.localhost' && ['/', '/index.html'].includes(u.pathname);
+      } catch { return false; }
+    };
+    let reachable = false, targetCount = 0, blank = false, errorDoc = false;
+    const discover = async () => {
       if (app.exitCode !== null) throw new Error();
-      const targets = await fetch(endpoint + '/json/list', { signal: AbortSignal.timeout(1000) })
-        .then(r => r.json()).catch(() => []);
+      const response = await fetch(endpoint + '/json/list', { signal: AbortSignal.timeout(1000) }).catch(() => null);
+      if (!response?.ok) return false;
+      reachable = true;
+      const targets = await response.json();
+      targetCount = targets.length;
+      blank = targets.some(t => t.url === 'about:blank');
+      errorDoc = targets.some(t => /^chrome-error:|^edge-error:/.test(t.url));
       return targets.some(t => local(t.url));
-    }, 20000);
+    };
+    try { await until(discover, 20000); }
+    catch (e) {
+      const window = await native('window').catch(() => 'main window unavailable');
+      report('WebView2 startup', 'Observed', `loopback responded=${reachable} target count=${targetCount} blank=${blank} error page=${errorDoc}. ${window}`);
+      throw e;
+    }
     const browser = await chromium.connectOverCDP(endpoint, { timeout: 8000, noDefaults: true });
     const page = await until(() => browser.contexts().flatMap(c => c.pages()).find(p => local(p.url())));
     page.setDefaultTimeout(5000);
@@ -96,10 +114,10 @@ async function open() {
   } catch (e) { await stop(); throw e; }
 }
 
-async function scenario(name, fn) {
+async function scenario(name, fn, { livePlayer = false } = {}) {
   let app;
   await check(name, async () => {
-    app = await open();
+    app = await open(livePlayer);
     try { await fn(app); }
     finally { await app.stop(); }
   });
