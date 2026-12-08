@@ -1,0 +1,36 @@
+# Temporary issue #5–16 gate. Remove from the integration branch before promotion.
+name: Windows packaged acceptance
+on:
+  push:
+    branches: [integrate/feedback-5-16]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packaged-acceptance-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: Windows x64 / ${{ matrix.edition }}
+    runs-on: windows-2025
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: [installed, portable]
+    env:
+      VT_EDITION: ${{ matrix.edition }}
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Build checked-out source and open the selected distribution
+        shell: pwsh
+        run: ./.github/packaged-acceptance/build.ps1
+      - name: Exercise shipped UI and report observed capabilities
+        timeout-minutes: 12
+        shell: pwsh
+        run: node .github/packaged-acceptance/run.cjs
