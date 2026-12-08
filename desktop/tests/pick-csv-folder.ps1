@@ -42,7 +42,7 @@ public static class PickerWindows {
 }
 '@
 $hwnd = [IntPtr]::Zero
-$title = if ($SessionSave) { 'Save Video Tagger session' } else { 'Choose the CSV export folder' }
+$title = if ($SessionSave) { 'Save Video Tagger session' } else { 'Choose the spreadsheet export folder' }
 for ($i = 0; $i -lt 40; $i++) {
     $hwnd = [PickerWindows]::Find($AppPid, $title)
     if ($hwnd -ne [IntPtr]::Zero) { break }

@@ -27,13 +27,22 @@ fn safe_stem(input: &str) -> String {
 }
 
 pub fn write_csv(folder: &Path, is_default: bool, stem: &str, text: &str) -> io::Result<PathBuf> {
+    write_spreadsheet(folder, is_default, stem, "csv", text.as_bytes())
+}
+
+pub fn write_xlsx(folder: &Path, is_default: bool, stem: &str, bytes: &[u8]) -> io::Result<PathBuf> {
+    write_spreadsheet(folder, is_default, stem, "xlsx", bytes)
+}
+
+// This helper is private: the two format-specific callers own their extensions.
+fn write_spreadsheet(folder: &Path, is_default: bool, stem: &str, extension: &str, bytes: &[u8]) -> io::Result<PathBuf> {
     if is_default { fs::create_dir_all(folder)?; }
     let stem = safe_stem(stem);
     let mut temp = tempfile::Builder::new().prefix(".video-tagger-").suffix(".tmp").tempfile_in(folder)?;
-    temp.write_all(text.as_bytes())?;
+    temp.write_all(bytes)?;
     temp.as_file().sync_all()?;
     for n in 1..=1000 {
-        let name = if n == 1 { format!("{stem}.csv") } else { format!("{stem} ({n}).csv") };
+        let name = if n == 1 { format!("{stem}.{extension}") } else { format!("{stem} ({n}).{extension}") };
         let destination = folder.join(name);
         // On Windows tempfile uses MoveFileExW with replacement and cross-volume copy disabled.
         match temp.persist_noclobber(&destination) {
@@ -62,6 +71,21 @@ mod tests {
         assert_eq!(fs::read(first).unwrap(), bytes.as_bytes());
         assert_eq!(fs::read(second).unwrap(), b"another");
         assert_eq!(fs::read_dir(folder).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn xlsx_preserves_binary_bytes_and_collides_only_with_the_same_format() {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path();
+        let bytes = b"PK\x03\x04\0\xff";
+        let csv = write_csv(folder, false, "Report", "csv").unwrap();
+        let first = write_xlsx(folder, false, "Report", bytes).unwrap();
+        let next = write_xlsx(folder, false, "Report", bytes).unwrap();
+        assert_eq!(first.file_name().unwrap(), "Report.xlsx");
+        assert_eq!(next.file_name().unwrap(), "Report (2).xlsx");
+        assert_eq!(fs::read(csv).unwrap(), b"csv");
+        assert_eq!(fs::read(first).unwrap(), bytes);
+        assert_eq!(fs::read(next).unwrap(), bytes);
     }
 
     #[test]

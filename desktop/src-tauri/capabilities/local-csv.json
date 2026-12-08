@@ -1,1 +1,1 @@
-{"identifier":"local-csv","description":"Only the local workbench can manage and write its CSV exports.","webviews":["main"],"permissions":["allow-csv-folder","allow-choose-csv-folder","allow-reset-csv-folder","allow-export-csv"]}
+{"identifier":"local-csv","description":"Only the local workbench can manage and write its spreadsheet exports.","webviews":["main"],"permissions":["allow-csv-folder","allow-choose-csv-folder","allow-reset-csv-folder","allow-export-csv","allow-export-xlsx"]}
