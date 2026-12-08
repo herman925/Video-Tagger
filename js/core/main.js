@@ -194,7 +194,8 @@ document.addEventListener('DOMContentLoaded', () => {
     audioModeToggleBtn.setAttribute('aria-pressed', String(isAudio));
     audioModeToggleBtn.setAttribute('aria-label', isAudio ? 'Switch to video mode' : 'Switch to audio mode');
     const modeLabel = document.getElementById('bench-mode');
-    if (modeLabel) modeLabel.textContent = isAudio ? 'Audio only' : 'Video';
+    const modeText = isAudio ? 'Audio-only — picture hidden' : 'Video mode';
+    if (modeLabel && modeLabel.textContent !== modeText) modeLabel.textContent = modeText;
   };
   updateAudioModeToggle();
   window.updateAudioModeToggle = updateAudioModeToggle;
@@ -419,6 +420,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (localVideoInput) {
         localVideoInput.value = '';
         document.getElementById('local-media-error')?.replaceChildren();
+        document.getElementById('local-playback-error')?.replaceChildren();
       }
       if (noVideoMsg) {
         noVideoMsg.style.display = '';

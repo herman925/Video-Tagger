@@ -81,6 +81,7 @@
 .bench-playback .time-display { color: var(--bench-ink); font-weight: 600; }
 #bench-tag-count { padding: 3px 6px; border-radius: 4px; background: var(--bench-soft); font-size: .75rem; }
 .bench-playback .playback-position { gap: 8px; }
+#bench-mode { margin: 0; font-weight: 600; color: var(--bench-ink); }
 .bench-playback .playback-controls { margin: 0; gap: 0; }
 .bench-playback-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-top: 8px; }
 .bench-playback-tools .volume-control { display: flex; align-items: center; gap: 6px; margin: 0; min-width: 0; }

@@ -1,40 +1,14 @@
 const assert = require('node:assert/strict');
-const path = require('node:path');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const { checkLocalModes } = require('./local-mode-qa.cjs');
-const desktopRoot = path.join(__dirname, '../generated');
-const webRoot = path.join(__dirname, '../..');
+const { routeAppAssets, desktopUrl, webUrl } = require('./private-app-fixture.cjs');
 const fixture = process.argv[2];
-
-const content = { '.html':'text/html', '.css':'text/css', '.js':'text/javascript', '.txt':'text/plain' };
-// Playwright fulfills only these exact URLs, without opening a listening socket.
-const sharedAssets = [
-  'index.html', 'audioControls.js', 'data/preset_tags.txt',
-  'css/main.css', 'css/tagging.css', 'css/video.css', 'css/modern.css', 'css/tags.css',
-  'css/tagsummary.css', 'css/shortcut_help.css', 'css/modals.css', 'css/compact-controls.css', 'css/workbench.css',
-  'js/core/namespace.js', 'js/player/state.js', 'js/player/dom.js', 'js/player/timeline.js',
-  'js/player/controller.js', 'js/core/utils.js', 'js/tagging/tag.js', 'js/tagging/tagsummary.js',
-  'js/tagging/export.js', 'js/tagging/save.js', 'js/core/shortcut.js', 'js/core/shortcut_help.js', 'js/core/main.js',
-];
-const desktopUrl = 'https://desktop.fixture.test/';
-const webUrl = 'https://web.fixture.test/';
-const files = new Map();
-function allowAssets(base, root, assets) {
-  files.set(base, path.join(root, 'index.html'));
-  for (const asset of [...sharedAssets, ...assets]) files.set(base + asset, path.join(root, asset));
-}
-allowAssets(desktopUrl, desktopRoot, ['desktop-youtube.js', 'desktop-export.js', 'desktop.css', 'bench-init.js']);
-allowAssets(webUrl, webRoot, ['js/player/youtubeController.js']);
 
 (async () => {
   const browser = await chromium.launch({ headless:true, executablePath:process.env.VT_QA_CHROMIUM });
   try {
     const page = await browser.newPage({viewport:{width:1240,height:880}, serviceWorkers:'block'});
-    await page.context().route('**/*', route => {
-      const file = files.get(route.request().url());
-      if (!file || route.request().method() !== 'GET') return route.abort();
-      return route.fulfill({ path: file, contentType: content[path.extname(file)] });
-    });
+    await routeAppAssets(page.context());
     await page.addInitScript(() => {
       if (location.hostname !== 'desktop.fixture.test') return;
       window.geometry = [];
