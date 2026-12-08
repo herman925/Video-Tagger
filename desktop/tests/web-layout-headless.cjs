@@ -5,11 +5,18 @@ const { withWorkbench } = require('./private-workbench.cjs');
 
 async function checkProvider(page, width, height) {
   const iframe = page.locator('#youtube-container iframe');
+  const playback = await page.evaluate(() => window.ytPlayer.getCurrentTime());
   for (const layout of ['focus', 'workbench']) {
     await page.evaluate(view => {
       VideoTagger.core.setLayout(view);
       window.scrollTo({top: 0, behavior: 'instant'});
     }, layout);
+    assert.ok(await iframe.evaluate(el => el === window.originalProvider), 'provider stays mounted across resizes and view switches');
+    assert.ok(await page.evaluate(t => window.ytPlayer.getCurrentTime() >= t, playback), 'playing provider keeps its position');
+    const review = await page.locator('#workspace-review').boundingBox();
+    const workspace = await page.locator('#player-panel').boundingBox();
+    assert.ok(review && review.y >= workspace.y + workspace.height - 1 && Math.abs(review.width - workspace.width) < 1,
+      'open Review stays below the full workspace while the provider plays');
     const stage = await page.locator('#video-player').boundingBox();
     const frame = await iframe.boundingBox();
     const label = `${layout} ${width}×${height}`;
@@ -25,7 +32,7 @@ async function checkProvider(page, width, height) {
     const play = await page.locator('#play-pause-btn').boundingBox();
     assert.ok(play && play.y >= frame.y + frame.height - 1, label + ' separate app transport');
     if (width === 440) {
-      for (const selector of ['#start-tag-btn', '#end-tag-btn', '#tag-remarks-input']) {
+      for (const selector of ['#start-tag-btn', '#end-tag-btn', '#tag-remarks-input', '#add-interval-btn', '#cancel-interval-btn']) {
         const box = await page.locator(selector).boundingBox();
         assert.ok(box && box.y >= 0 && box.y + box.height <= height, label + ' ' + selector);
       }
@@ -93,6 +100,7 @@ async function exercise(page, url, live) {
     await page.locator('#load-youtube-btn').click();
     const iframe = page.locator('#youtube-container iframe');
     await iframe.contentFrame().getByRole('button', {name: /^play(?: video)?(?: \(k\))?$/i}).first().click();
+    await iframe.evaluate(el => { window.originalProvider = el; });
     assert.match(await iframe.getAttribute('src'), /^https:\/\/www\.youtube(?:-nocookie)?\.com\/embed\/UyxMMAlB-e0\b/);
     await page.waitForFunction(() => window.ytPlayer?.getCurrentTime() > 0);
     await page.evaluate(() => window.ytPlayer.seekTo(25, true)); // The opening frames are black.
@@ -108,7 +116,7 @@ async function exercise(page, url, live) {
   const picture = live ? '#youtube-container iframe' : '#video';
   assert.equal(await page.locator('#bench-mode').textContent(), live ? 'YouTube video' : 'Video mode');
   await page.locator('#vid-input').fill('LAYOUT-FIXTURE');
-  for (const [w,h] of [[1240,880], [760,880], [440,700], [370,460]]) {
+  for (const [w,h] of [[1280,900], [760,880], [440,700], [370,460]]) {
     await checkLayout(page, picture, w, h);
     await page.locator('#tag-remarks-input').fill('Layout note');
     await page.locator('#start-tag-btn').click();
@@ -116,7 +124,10 @@ async function exercise(page, url, live) {
     const start = await now();
     await page.locator('#play-pause-btn').click();
     await page.waitForFunction(t => (window.ytPlayer?.getCurrentTime() ?? document.querySelector('video').currentTime) > t + 0.6, start);
-    if (live) await checkProvider(page, w, h);
+    if (live) {
+      await page.evaluate(() => VideoTagger.core.setReview('list'));
+      await checkProvider(page, w, h);
+    }
     await page.locator('#play-pause-btn').click();
     await page.locator('#end-tag-btn').click();
     assert.equal(await page.evaluate(() => window.scrollY), 0, 'capture kept the picture in view');

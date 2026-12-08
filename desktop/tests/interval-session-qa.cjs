@@ -80,7 +80,7 @@ async function checkIntervalSession(page, desktop) {
 
   const tagsButton = control('open-add-tag-modal-btn');
   const picker = control('add-tag-modal');
-  const preset = picker.getByRole('button', { name: 'Fixture tag', exact: true });
+  const preset = picker.getByRole('button', { name: 'IC', exact: true });
   await tagsButton.click();
   await preset.waitFor();
   assert.equal(await unloadWarns(), false, 'Opening the picker leaves a saved session clean');
@@ -88,25 +88,26 @@ async function checkIntervalSession(page, desktop) {
   assert.ok(await unloadWarns(), 'A selected preset warns before Mark Start or Done');
   await preset.click();
   assert.equal(await unloadWarns(), false, 'Reversing a selection leaves the session clean');
-  await picker.getByLabel('Custom tag').fill('Draft custom label');
-  await picker.getByRole('button', { name: 'Add and select' }).click();
+  await picker.getByRole('searchbox').fill('Draft custom label');
+  await picker.getByRole('button', { name: 'Create “Draft custom label”' }).click();
   const custom = picker.getByRole('button', { name: 'Draft custom label', exact: true });
+  await custom.waitFor();
   assert.equal(await custom.getAttribute('aria-pressed'), 'true');
-  assert.ok(await unloadWarns(), 'A selected custom label warns before Mark Start or Done');
-  await picker.getByRole('button', { name: 'Cancel', exact: true }).click();
-  assert.equal(await unloadWarns(), false, 'Cancel drops unconfirmed picker changes');
+  assert.ok(await unloadWarns(), 'A created tag is immediately selected in the draft');
+  await picker.getByRole('button', { name: 'Done', exact: true }).click();
+  await cancel.click();
+  assert.equal(await unloadWarns(), false, 'Cancel drops the draft');
   await tagsButton.click();
   await preset.waitFor();
-  assert.equal(await custom.count(), 0);
-  assert.equal(await unloadWarns(), false, 'Reopening a canceled picker leaves the session clean');
+  assert.equal(await custom.getAttribute('aria-pressed'), 'false', 'Library retains the canceled draft label');
+  assert.equal(await unloadWarns(), false, 'Browsing the library leaves the session clean');
   await preset.click();
   await picker.getByRole('button', { name: 'Done', exact: true }).click();
-  assert.ok(await unloadWarns(), 'Confirmed labels are part of the draft');
+  assert.ok(await unloadWarns(), 'Selected labels are part of the draft');
   await tagsButton.click();
   await preset.click();
-  assert.ok(await unloadWarns(), 'Cancel could still restore a deselected draft label');
   await picker.getByRole('button', { name: 'Done', exact: true }).click();
-  assert.equal(await unloadWarns(), false, 'Confirming the deselection clears the label-only draft');
+  assert.equal(await unloadWarns(), false, 'Deselecting clears the label-only draft');
 
   await start.click();
   await end.click();

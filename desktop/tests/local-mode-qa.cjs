@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { loadLegacyTags } = require('./private-workbench.cjs');
 const path = require('node:path');
 
 async function switchLocalMode(page, expected) {
@@ -53,6 +54,7 @@ async function checkLocalModes(page, fixture = path.join(__dirname, 'fixtures/lo
   assert.ok(await video.evaluate(v => v.videoWidth > 0), 'Use a decodable video fixture');
   assert.ok(duration >= 1, 'Use a fixture at least one second long');
 
+  await loadLegacyTags(page);
   await page.locator('#vid-input').fill('MODE-QA');
   await seek(0.125);
   await click('start-tag-btn');

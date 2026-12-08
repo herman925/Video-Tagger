@@ -129,6 +129,7 @@ function initSourceOpener() {
     byId('end-tag-btn').disabled = true;
     ui.setText(byId('session-save-status'), pendingSession ? 'Session loaded!' : '');
     window.markSaved(pendingSession ? 'Saved' : 'New session');
+    if (pendingSession) void core.rememberSession(pendingSession.filename, pendingSession.handle);
     request = null; // Transfer ownership of the prepared media to the workbench.
     leave(true);
   }
@@ -185,9 +186,7 @@ function initSourceOpener() {
   form.addEventListener('submit', e => { e.preventDefault(); void openYouTube(url.value.trim()); });
 
   const basename = name => name.split(/[\\/]/).pop();
-  local.addEventListener('change', async () => {
-    const file = local.files[0];
-    local.value = '';
+  async function openLocal(file) {
     if (!file) { leave(); return; }
     const signal = begin();
     expose();
@@ -204,25 +203,47 @@ function initSourceOpener() {
       ui.setText(localError, 'This video could not be opened. Try another local video file.');
       local.focus();
     }
+  }
+  local.addEventListener('change', () => {
+    const file = local.files[0];
+    local.value = '';
+    void openLocal(file);
+  });
+  const dropzone = byId('local-dropzone');
+  // Prevent the browser's default file navigation from replacing unsaved work.
+  for (const type of ['dragover', 'drop']) document.addEventListener(type, event => {
+    if (!event.dataTransfer?.types.includes('Files')) return;
+    event.preventDefault();
+    const inside = dropzone.contains(event.target) && dropzone.getClientRects().length > 0;
+    if (type === 'dragover') {
+      event.dataTransfer.dropEffect = inside ? 'copy' : 'none';
+      dropzone.classList.toggle('opener-dragging', inside);
+      return;
+    }
+    dropzone.classList.remove('opener-dragging');
+    if (!inside) return;
+    if (event.dataTransfer.files.length !== 1) {
+      begin();
+      ui.setText(localError, 'Drop one local video or audio file at a time.');
+      return;
+    }
+    void openLocal(event.dataTransfer.files[0]);
+  });
+  dropzone.addEventListener('dragleave', e => {
+    if (!dropzone.contains(e.relatedTarget)) dropzone.classList.remove('opener-dragging');
   });
   function matchesActiveSource(source, videoId) {
     if (!source || !active) return false;
     if (active.kind === 'local') return !videoId && basename(source) === active.name;
     return videoId === parseYouTubeLink(active.name);
   }
-  json.addEventListener('change', async () => {
-    const file = json.files[0];
-    json.value = '';
-    if (!file) { leave(); return; }
-    const signal = begin();
-    expose();
-    pendingSession = null;
+  async function openSessionFile(file, signal, handle) {
     try {
       const data = parseSession(await file.text());
       if (signal.aborted) return;
       const id = savedVideoId(data.source);
       if (!id && /^https?:\/\//i.test(data.source)) throw new Error('Invalid YouTube URL.');
-      pendingSession = data;
+      pendingSession = {...data, filename:file.name, handle};
       if (matchesActiveSource(data.source, id)) {
         await commit(active);
       } else if (id) {
@@ -239,5 +260,68 @@ function initSourceOpener() {
       ui.setText(match, 'Failed to load session: {reason}', () => ({reason:ui.message(err instanceof SyntaxError ? 'Invalid session file.' : err.message)}));
       json.focus();
     }
+  }
+  function beginResume() {
+    const signal = begin();
+    expose();
+    pendingSession = null;
+    match.replaceChildren();
+    return signal;
+  }
+  // Keep the ordinary input for the desktop build and browsers without a usable grant picker.
+  let useFileInput = Boolean(desktop);
+  json.addEventListener('click', async event => {
+    if (useFileInput || typeof window.showOpenFilePicker !== 'function') return;
+    event.preventDefault();
+    const signal = begin();
+    expose();
+    pendingSession = null;
+    let handle;
+    try {
+      [handle] = await window.showOpenFilePicker({
+        types: [{description:ui.message('Video Tagger session'), accept:{'application/json':['.json']}}],
+      });
+      if (signal.aborted) return;
+      const file = await handle.getFile();
+      if (signal.aborted) return;
+      match.replaceChildren();
+      await openSessionFile(file, signal, handle);
+    } catch (error) {
+      if (signal.aborted) return;
+      if (error.name === 'AbortError') { leave(); return; }
+      if (!handle && ['SecurityError','NotAllowedError','NotSupportedError'].includes(error.name)) {
+        useFileInput = true;
+        json.focus();
+        if (navigator.userActivation?.isActive) json.click();
+        return;
+      }
+      match.setAttribute('data-error', '');
+      ui.setText(match, 'Failed to load session: {reason}', () => ({reason:ui.errorMessage(error.message)}));
+      json.focus();
+    }
+  });
+  json.addEventListener('change', () => {
+    const file = json.files[0];
+    json.value = '';
+    if (!file) { leave(); return; }
+    void openSessionFile(file, beginResume());
+  });
+  core.rememberSession = initRecentSessions(async ({name, handle}) => {
+    const signal = beginResume();
+    if (handle) {
+      let file;
+      try {
+        if (await handle.queryPermission({mode:'read'}) === 'granted' && !signal.aborted) {
+          file = await handle.getFile();
+        }
+      } catch { /* The user may have moved the file or revoked access. */ }
+      if (signal.aborted) return;
+      if (file) { await openSessionFile(file, signal, handle); return; }
+    }
+    ui.setText(match, 'Choose {name} to resume this session.', {name});
+    json.focus();
+    // A filename is a hint, never a path or a grant. After an asynchronous
+    // permission check the Browse control supplies a fresh user gesture.
+    if (!handle) json.click();
   });
 }

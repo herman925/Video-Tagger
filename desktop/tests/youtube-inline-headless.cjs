@@ -78,7 +78,7 @@ async function checkDesktop(page, origin) {
     }
     return rects;
   };
-  await layout(1240,880);
+  await layout(1280,900);
   await layout(760,880);
   await layout(440,700);
   await page.locator('#start-tag-btn').press('Enter');
@@ -88,10 +88,23 @@ async function checkDesktop(page, origin) {
   await page.locator('#tag-remarks-input').focus();
   await page.keyboard.type('Draft observation');
   await page.locator('.session-language-pill').first().click();
-  await page.locator('#draft-tag-search').fill('CCE');
-  await page.locator('#draft-tag-results').getByRole('button', {name:'CCE',exact:true}).click();
+  await page.locator('#draft-tag-search').fill('Sample');
+  await page.locator('#draft-tag-results').getByRole('button', {name:'Create “Sample”',exact:true}).click();
+  await page.locator('#draft-selected-tags').filter({hasText: 'Sample'}).waitFor();
+  await page.locator('#tag-remarks-input').focus();
+  await page.evaluate(() => {
+    window.originalSlot = document.querySelector('#desktop-youtube-frame');
+    VideoTagger.core.setReview('list');
+  });
   for (const mode of ['focus','workbench']) {
     await page.evaluate(mode => { VideoTagger.core.setLayout(mode); window.scrollTo(0,0); }, mode);
+    for (const [width, height] of [[1280, 900], [1280, 600], [440, 700]]) {
+      const bounds = await layout(width, height);
+      if (height === 900) assert.ok(bounds.remarks.left >= bounds.frame.right);
+      else assert.ok(bounds.remarks.top >= bounds.end.bottom);
+      assert.ok(await page.evaluate(() => document.activeElement.id === 'tag-remarks-input' &&
+        document.querySelector('#desktop-youtube-frame') === window.originalSlot && ytPlayer.getCurrentTime() === 1));
+    }
     for (const locale of ['zh-Hant', 'zh-Hans', 'en']) {
       await page.evaluate(locale => VideoTagger.core.i18n.setLocale(locale), locale);
       for (const id of ['desktop-youtube-frame', 'tag-remarks-input', 'open-add-tag-modal-btn', 'add-interval-btn', 'cancel-interval-btn']) {
@@ -122,16 +135,16 @@ async function checkDesktop(page, origin) {
   page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', {name: 'Delete interval 1'}).click();
   await page.evaluate(() => { fakeClock.seconds = 1; });
-  await layout(1240,880);
+  await layout(1280,900);
   const belongs = await page.locator("#desktop-youtube-frame").evaluate(el => el.parentElement.id);
   assert.equal(belongs,"video-player");
-  await page.evaluate(()=>{
-    const modal=document.querySelector('#add-tag-modal'); modal.hidden=false; modal.style.display='flex';
-  });
-  await wait(() => geometry.at(-1)===null);
-  await page.evaluate(()=>{
-    const modal=document.querySelector('#add-tag-modal'); modal.hidden=true; modal.style.display='none';
-  });
+  await page.locator('#open-add-tag-modal-btn').click();
+  await wait(() => geometry.at(-1) === null);
+  await page.locator('#open-library').click();
+  await page.locator('#manage-tags-modal').waitFor();
+  assert.equal(await page.evaluate(() => geometry.at(-1)), null);
+  await page.locator('#manage-tags-modal').getByRole('button', {name:'Done'}).click();
+  await page.locator('#add-tag-modal-save-btn').click();
   await wait(() => !!geometry.at(-1));
   // A tall desktop can show the entire empty review without clipping the player.
   await page.setViewportSize({width:1240,height:650});

@@ -11,9 +11,9 @@ Both Windows packages need the [Microsoft Edge WebView2 Evergreen Runtime](https
 
 The optional portable cleanup tool previews which app settings and WebView2 files it can remove and asks you to confirm. It does not uninstall the app or wipe the whole profile. It leaves your media, spreadsheet exports, and JSON sessions in place.
 
-## Tag a recording in 0.1.5
+## Tag a recording in 0.1.6
 
-These instructions describe the 0.1.5 source. The Windows v0.1.0 downloads above use an earlier interface.
+These instructions describe the 0.1.6 source. The Windows v0.1.0 downloads above use an earlier interface.
 
 1. Select **Choose local file** for video or audio, or paste a link to one embeddable video and select **Open YouTube**. YouTube needs internet access. The **Recording ID** starts with the local filename without its last extension, or the YouTube video ID. You can edit it.
 2. In **Workbench**, the interval editor sits beside the player on wide screens, with review below. For a larger player, choose **View → Focus view**. Use **Edit draft** and **Review** as needed. Switching views keeps the recording, draft and added intervals. **View** also offers light and dark themes and remembers your interface language (English, 繁體中文 or 简体中文).
@@ -24,11 +24,29 @@ Local media starts in audio-only mode. For a file with a video track, use **Swit
 
 Open **Help → Keyboard Shortcuts** or press `?` in the workbench. `Space` plays or pauses local media or web YouTube when the workbench has focus. On a focused button, `Space` or `Enter` activates that button. Menus, text entry (including Chinese input) and the YouTube frame handle their own keys. To mark from YouTube, move focus back to Video Tagger or click its marking buttons.
 
+## Reusable tags
+
+Open **Browse tags** while marking. Search for a name, select a match, or choose **Create** to save a new reusable label and select it immediately. Choose a selected label again to remove it from the draft. A label found only in an open JSON session appears in that session’s picker. Choose **Save … to library** to use it in future recordings.
+
+**Manage tags** opens the local library. Choose **Add tag**, or use a row’s **More** button to rename or archive a tag. **More → Archived tags** lets you restore it. Existing intervals keep their original labels in JSON, CSV and Excel. The library is stored in the current browser or Windows app profile and persists when you close and reopen the app. Clearing that profile’s site data removes its library.
+
+A fresh library is empty. **Load starter tags** offers two optional packs, each added once. **General** contains Question, Response, Transition, Follow-up, Clarification and Encouragement. **Legacy codes** contains the bundled research codes. You can edit the resulting tags individually.
+
+To share team terminology, choose **More → Import tag pack** in Manage tags and select a UTF-8 JSON file shaped like this:
+
+```json
+{"version": 1, "tags": ["Joint attention", "輪流發言"]}
+```
+
+A pack can contain 1–256 labels, each up to 120 Unicode characters, in a file up to 64 KiB. Blank names, reserved spreadsheet headers, control characters, commas, semicolons, double quotes and names starting with `=`, `+`, `@` or `-` are rejected. A rejected pack adds nothing. Importing equivalent names (after trimming, Unicode normalization and conversion to lowercase) keeps the existing spelling. Archived names stay archived. See the [sample team pack](desktop/tests/fixtures/team-tags.json).
+
 ## Save, resume or change recordings
 
 Choose **Save session** beside the Recording ID, or **File → Save session (.json)**, to keep an editable copy of the recording details and added intervals. Add any draft you want to keep first. Check the filename or Windows path after saving. If the browser reports a download request, verify the file in **Downloads**. Save again if you edited the session during the write.
 
-Choose **Resume session (.json)** on the opening screen or **File → Open session (.json)…** while tagging. The app reuses a matching open recording, asks for the original local file by filename, or reconnects to the saved YouTube video by ID. If an older session has no source, choose the original recording yourself.
+Choose **Browse session (.json)…** on the opening screen or **File → Open session (.json)…** while tagging. The app reuses a matching open recording, asks for the original local file by filename, or reconnects to the saved YouTube video by ID. You can drop the matching local file onto the local media card. If an older session has no source, choose the original recording yourself.
+
+**Recent sessions** lists up to eight sessions opened or successfully saved in this profile, most recent first. On Windows, choose the named JSON file again. A browser can resume a file directly when its open or save picker supplied a handle and read permission is still granted. Files with the same name retain separate entries when the browser has a handle for each. Otherwise, browse for the file. Unconfirmed browser downloads do not enter the list.
 
 Use **File** to open another local file, YouTube link or session. If there are unsaved changes or an interval draft, the app asks before replacing them once the new source is ready. Canceling or declining keeps the current recording, ID, intervals and draft. A failed or mismatched selection also leaves them available while you retry. Save explicitly before reloading or closing the app. The replacement prompt does not provide autosave or crash recovery.
 
