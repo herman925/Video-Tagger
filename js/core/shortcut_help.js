@@ -13,7 +13,7 @@ function initShortcutHelp() {
         <div class="modal-header">
           <h2 id="shortcut-modal-title" data-message="shortcuts.title">Keyboard Shortcuts</h2>
           <button class="icon-btn" data-shortcut-close type="button" aria-label="Close" data-message-label="shortcuts.close" autofocus>
-            <span class="material-symbols-outlined">close</span>
+            <span aria-hidden="true">×</span>
           </button>
         </div>
         <div class="modal-body">

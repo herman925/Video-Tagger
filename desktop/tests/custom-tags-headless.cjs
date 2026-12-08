@@ -52,10 +52,29 @@ async function checkTags(page, url, staged) {
     const [download] = await Promise.all([page.waitForEvent('download'), byId('save-btn').click()]);
     return JSON.parse(await readFile(await download.path(), 'utf8'));
   }
+  async function checkSummary(expectedRows) {
+    await byId('review-summary-tab').click();
+    assert.ok(await byId('bench-summary').isVisible());
+    assert.ok(await byId('review-list').isHidden());
+    const actualRows = await byId('tag-summary-body').locator('tr').evaluateAll(rows =>
+      rows.map(row => [...row.cells].map(cell => cell.textContent)));
+    assert.deepEqual(actualRows, expectedRows);
+    assert.equal(await byId('summary-empty').isVisible(), expectedRows.length === 0);
+    await byId('bench-review-title').click();
+    assert.ok(await byId('review-list').isVisible());
+    assert.ok(await byId('bench-summary').isHidden());
+  }
   async function load(session) {
-    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), byId('load-btn').click()]);
-    await chooser.setFiles({ name: 'fixture.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(session)) });
-    await page.waitForFunction(vid => document.querySelector('#vid-input').value === vid, session.vid);
+    await byId('menu-file').click();
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), byId('menu-open-session').click()]);
+    const replace = dialog => dialog.type() === 'confirm' ? dialog.accept() : dialog.dismiss();
+    page.on('dialog', replace);
+    try {
+      await chooser.setFiles({ name: 'fixture.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(session)) });
+      await page.waitForFunction(vid => document.querySelector('#vid-input').value === vid, session.vid);
+    } finally {
+      page.off('dialog', replace);
+    }
   }
 
   await page.goto(url);
@@ -89,7 +108,9 @@ async function checkTags(page, url, staged) {
   assert.equal(await button(picker, '開場').count(), 0, 'cancelled label stays out of the catalog');
   await add(picker, '開場');
   await confirmChoices.click();
+  await checkSummary([]);
   await mark(0.25, 0.5);
+  await checkSummary([['開場', '1']]);
   const session = await save();
   assert.deepEqual(session.tags.map(tag => tag.label), [['開場']]);
   await page.reload();

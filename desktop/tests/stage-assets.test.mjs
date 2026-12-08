@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -10,6 +10,7 @@ test('staging rejects a shared workbench resource missing from the package allow
   const fixture = mkdtempSync(join(tmpdir(), 'vt-stage-'));
   t.after(() => rmSync(fixture, { recursive: true, force: true }));
   mkdirSync(join(fixture, 'desktop'));
+  if (existsSync(new URL('fonts/', source))) cpSync(new URL('fonts/', source), join(fixture, 'fonts'), { recursive: true });
   for (const path of ['css', 'js', 'data', 'audioControls.js', 'desktop/stage.mjs', 'desktop/desktop.css', 'desktop/desktop-export.js', 'desktop/desktop-youtube.js']) {
     cpSync(new URL(path, source), join(fixture, path), { recursive: true });
   }

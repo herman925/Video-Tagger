@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const output = join(root, 'desktop', 'generated');
+const fonts = JSON.parse(await readFile(join(root, 'fonts/manifest.json'), 'utf8'));
 const assets = [
+  'css/typography.css', ...fonts.flatMap(({ font, license }) => [font, license]),
   'audioControls.js', 'data/preset_tags.txt',
   'css/main.css', 'css/tagging.css', 'css/video.css', 'css/modern.css',
   'css/tags.css', 'css/tagsummary.css', 'css/shortcut_help.css', 'css/modals.css',
@@ -49,8 +51,6 @@ html = change(html, /(<div class="spreadsheet-actions">[\s\S]*?)(\s*<\/div>)/, `
                 <button id="choose-csv-folder" type="button" class="btn-outline">Choose folder</button>
                 <button id="reset-csv-folder" type="button" class="btn-outline">Use default folder</button>$2`);
 html = change(html, /Your browser chooses the download location\./, 'Checking spreadsheet folder…');
-html = html.replaceAll('class="material-symbols-outlined">close<', 'aria-hidden="true">×<')
-  .replaceAll('class="material-symbols-outlined">play_circle<', 'aria-hidden="true">▶<');
 // Tauri hashes the script assets; do not allow arbitrary inline scripts.
 const inline = /<script>\s*([\s\S]*?)<\/script>/;
 const init = html.match(inline)?.[1];
