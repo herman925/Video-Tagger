@@ -42,7 +42,7 @@ async function until(fn, ms = 6000) {
   const err = new Error(); err.name = 'TimeoutError'; throw err;
 }
 
-async function open(livePlayer) {
+async function open(livePlayer, nativeOnly) {
   const socket = net.createServer();
   await new Promise((r, reject) => socket.on('error', reject).listen(0, '127.0.0.1', r));
   const port = socket.address().port;
@@ -52,6 +52,10 @@ async function open(livePlayer) {
   // The real child verifies its separate WebView2 profile. Keep that behavior enabled.
   delete env.WEBVIEW2_USER_DATA_FOLDER;
   if (!livePlayer) env.WEBVIEW2_USER_DATA_FOLDER = fs.mkdtempSync(path.join(work, 'local-profile-'));
+  if (nativeOnly) {
+    delete env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS;
+    delete env.WEBVIEW2_USER_DATA_FOLDER;
+  }
   const app = spawn(process.env.VT_EXE, [], { env, stdio: 'ignore' });
   const started = new Promise((r, reject) => app.once('spawn', r).once('error', reject));
   await started;
@@ -69,6 +73,7 @@ async function open(livePlayer) {
         .catch(() => 'Win32 window or input desktop unavailable');
       report('Guest desktop', session.startsWith('session=') ? 'Observed' : 'Unavailable', session);
     }
+    if (nativeOnly) return { native, stop };
     const local = value => {
       try {
         const u = new URL(value);
@@ -114,10 +119,10 @@ async function open(livePlayer) {
   } catch (e) { await stop(); throw e; }
 }
 
-async function scenario(name, fn, { livePlayer = false } = {}) {
+async function scenario(name, fn, { livePlayer = false, nativeOnly = false } = {}) {
   let app;
   await check(name, async () => {
-    app = await open(livePlayer);
+    app = await open(livePlayer, nativeOnly);
     try { await fn(app); }
     finally { await app.stop(); }
   });
