@@ -13,11 +13,11 @@ const common = [
   'js/core/shortcut.js', 'js/core/shortcut_help.js', 'js/core/main.js',
 ];
 
-async function withWorkbench(staged, run) {
+async function withWorkbench(staged, run, { channel } = {}) {
   const root = path.resolve(__dirname, staged ? '../generated' : '../..');
   const extras = staged ? ['bench-init.js', 'desktop-youtube.js', 'desktop-export.js', 'desktop.css'] : ['js/player/youtubeController.js'];
   const files = new Map([...common, ...extras].map(file => [origin + '/' + file, path.join(root, file)]));
-  const browser = await chromium.launch({ headless: true, executablePath: process.env.VT_QA_CHROMIUM });
+  const browser = await chromium.launch({ headless: true, channel, executablePath: channel ? undefined : process.env.VT_QA_CHROMIUM });
   try {
     const context = await browser.newContext({ viewport: { width: 1240, height: 880 }, serviceWorkers: 'block' });
     await context.route('**/*', async route => {
