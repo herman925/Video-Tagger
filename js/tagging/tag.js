@@ -7,6 +7,31 @@ window.LANGUAGE_OPTIONS = LANGUAGE_OPTIONS;
 
 const PRESET_TAGS_URL = 'data/preset_tags.txt';
 let PRESET_TAGS_CACHE = [];
+let presetTagsRequest;
+const pickerCollator = new Intl.Collator("zh-Hant-u-co-stroke", { numeric: true, sensitivity: "base" });
+function comparePickerLabels(a, b) {
+  return pickerCollator.compare(a, b) || (a < b ? -1 : a > b ? 1 : 0);
+}
+const tagNameKey = label => label.trim().normalize("NFKC").toLowerCase().normalize("NFC");
+// The CSV exporter writes tag names directly as column headers.
+const RESERVED_TAG_NAMES = new Set([
+  "9999", "Video Source", "VID", "Start (s)", "End (s)", "Start (HH:MM:SS.mmm)",
+  "End (HH:MM:SS.mmm)", ...LANGUAGE_OPTIONS, "Remarks"
+].map(tagNameKey));
+
+function customTagProblem(label) {
+  if (!tagNameKey(label)) return "Enter a tag name.";
+  if (RESERVED_TAG_NAMES.has(tagNameKey(label))) return "That name is reserved. Choose a different tag name.";
+  if (/[,;"\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(label) || /^[=+@-]/.test(tagNameKey(label))) {
+    return "For CSV export, avoid commas, semicolons, quotes and control characters, and don’t start with =, +, @ or -.";
+  }
+  return "";
+}
+
+function storedLabels(value) {
+  const labels = Array.isArray(value) ? value : (typeof value === "string" ? value.split(";") : []);
+  return labels.filter(label => typeof label === "string" && label.trim() && label.trim() !== "9999");
+}
 
 function initTags() {
   const tagListBody = document.getElementById('tag-list-body');
@@ -28,7 +53,6 @@ function initTags() {
 
   // Track tag in progress
   let tagInProgress = null;
-  let preventModalReopenUntilLoaded = false;
 
   function normalizeLanguages(langs) {
     if (!Array.isArray(langs)) return [];
@@ -96,34 +120,85 @@ function initTags() {
   let pendingTagsFromModal = [];
   let pendingTags = [];
 
-  function loadPresetTags({ force = false } = {}) {
-    if (!force && PRESET_TAGS_CACHE.length > 0) {
-      return Promise.resolve(PRESET_TAGS_CACHE);
-    }
+  // Picker suggestions come from presets and intervals in this session only.
+  let pickerSession = window._timelineTags;
+  function sessionLabels() {
+    return window._timelineTags.flatMap(tag => storedLabels(tag.label));
+  }
 
-    preventModalReopenUntilLoaded = true;
-    return fetch(PRESET_TAGS_URL)
+  function loadPresetTags() {
+    presetTagsRequest ??= fetch(PRESET_TAGS_URL)
       .then(response => {
-        if (!response.ok) {
-          throw new Error(`Failed to load preset tags (${response.status})`);
-        }
+        if (!response.ok) throw new Error(`Failed to load preset tags (${response.status})`);
         return response.text();
       })
-      .then(text => {
-        PRESET_TAGS_CACHE = text
-          .split(/\r?\n/)
-          .map(line => line.trim())
-          .filter(Boolean);
-        return PRESET_TAGS_CACHE;
-      })
+      .then(text => { PRESET_TAGS_CACHE = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean); })
       .catch(err => {
-        console.error('[tag] Unable to load preset tags:', err);
-        PRESET_TAGS_CACHE = [];
-        return PRESET_TAGS_CACHE;
-      })
-      .finally(() => {
-        preventModalReopenUntilLoaded = false;
+        console.error("[tag] Unable to load preset tags:", err);
+        presetTagsRequest = undefined;
       });
+    return presetTagsRequest;
+  }
+
+  function renderPicker(list, selected, toggle) {
+    if (!list) return;
+    const keys = new Set();
+    const labels = new Set(selected);
+    selected.forEach(label => keys.add(tagNameKey(label)));
+    // Prefer preset spellings. Resolve equivalent imported names independently of row order.
+    const imported = [...new Set(sessionLabels())].sort(comparePickerLabels);
+    for (const label of [...PRESET_TAGS_CACHE, ...imported]) {
+      const key = tagNameKey(label);
+      if (keys.has(key) || customTagProblem(label)) continue;
+      labels.add(label);
+      keys.add(key);
+    }
+    // Total tie-breaker keeps equivalent spellings stable independently of insertion order.
+    const sorted = [...labels].sort(comparePickerLabels);
+    list.replaceChildren(...sorted.map(label => {
+      const pill = createTagPill(label, selected.has(label), () => {
+        const active = pill.classList.toggle("active");
+        pill.setAttribute("aria-pressed", String(active));
+        toggle(label, active);
+      });
+      return pill;
+    }));
+  }
+
+  function customTagForm(id, getSelection, select) {
+    const form = document.getElementById(id + "-custom-tag-form");
+    if (!form) return () => {};
+    const input = document.getElementById(id + "-custom-tag");
+    const status = document.getElementById(id + "-custom-tag-status");
+    const reset = () => {
+      input.value = "";
+      input.removeAttribute("aria-invalid");
+      status.textContent = "";
+    };
+    input.addEventListener("input", () => {
+      input.removeAttribute("aria-invalid");
+      status.textContent = "";
+    });
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      const label = input.value.trim();
+      const key = tagNameKey(label);
+      let problem = customTagProblem(label);
+      if (!problem && [...PRESET_TAGS_CACHE, ...sessionLabels(), ...getSelection()].some(value => tagNameKey(value) === key)) {
+        problem = "A tag with that name already exists. Choose it from the list.";
+      }
+      if (problem) {
+        input.setAttribute("aria-invalid", "true");
+        status.textContent = problem;
+        input.focus();
+        return;
+      }
+      select(label);
+      reset();
+      status.textContent = "Added and selected: " + label;
+      input.focus();
+    });
+    return reset;
   }
 
   document.addEventListener('video-tagger:session-cleared', () => resetDraft());
@@ -218,117 +293,88 @@ function initTags() {
   }
 
   // Tag Label Modal
+  let editingLabels = new Set();
+  const resetEditCustomTag = customTagForm("edit", () => editingLabels, label => {
+    editingLabels.add(label);
+    populateTagLabelOptions();
+  });
+
   function openTagLabelModal(index) {
-    editingTagIndex = index;
     const tag = window._timelineTags[index];
-    if (!tag) return;
-
-    const showModal = () => {
-      populateTagLabelOptions(index);
-      populateExistingTags(index);
-      if (tagLabelModal) {
-        tagLabelModal.hidden = false;
-        tagLabelModal.querySelector('button')?.focus();
-      }
-    };
-
-    if (PRESET_TAGS_CACHE.length === 0) {
-      initializePresetTags().then(showModal);
-    } else {
-      showModal();
-    }
+    if (!tag || !tagLabelModal) return;
+    loadPresetTags().then(() => {
+      if (window._timelineTags[index] !== tag) return;
+      editingTagIndex = index;
+      editingLabels = new Set(storedLabels(tag.label));
+      resetEditCustomTag();
+      populateTagLabelOptions();
+      tagLabelModal.hidden = false;
+      tagLabelModal.querySelector("button")?.focus();
+    });
   }
 
-  function renderSelectedTagsPreview(labels) {
-    const existingTagsList = document.getElementById('existing-tags-list');
+  function renderSelectedTagsPreview() {
     if (!existingTagsList) return;
-    existingTagsList.innerHTML = '';
-    labels.forEach(label => {
-      const pill = document.createElement('span');
-      pill.className = 'preset-tag-pill active';
+    existingTagsList.replaceChildren(...Array.from(editingLabels, label => {
+      const pill = document.createElement("span");
+      pill.className = "preset-tag-pill active";
       pill.textContent = label;
-      existingTagsList.appendChild(pill);
-    });
+      pill.dir = "auto";
+      return pill;
+    }));
   }
 
-  function populateExistingTags(index) {
-    const tag = window._timelineTags[index];
-    if (!tag) return;
-    const labels = Array.isArray(tag.label)
-      ? tag.label.filter(l => l && l !== '9999')
-      : (tag.label && tag.label !== '9999'
-        ? String(tag.label)
-            .split(';')
-            .map(v => v.trim())
-            .filter(v => v && v !== '9999')
-        : []);
-    renderSelectedTagsPreview(labels);
-  }
-
-  function populateTagLabelOptions(index) {
-    if (!tagLabelOptionsList) return;
-
-    const tag = window._timelineTags[index];
-    const selectedLabels = new Set(
-      (Array.isArray(tag?.label) ? tag.label : [tag?.label])
-        .filter(label => label && label !== '9999')
-    );
-
-    tagLabelOptionsList.innerHTML = '';
-
-    const updatePreview = () => {
-      renderSelectedTagsPreview(Array.from(selectedLabels));
-    };
-
-    PRESET_TAGS_CACHE.forEach(tagValue => {
-      const pill = createTagPill(tagValue, selectedLabels.has(tagValue), () => {
-        const isActive = pill.classList.toggle('active');
-        if (isActive) selectedLabels.add(tagValue);
-        else selectedLabels.delete(tagValue);
-        updatePreview();
-      });
-      tagLabelOptionsList.appendChild(pill);
+  function populateTagLabelOptions() {
+    renderPicker(tagLabelOptionsList, editingLabels, (label, active) => {
+      if (active) editingLabels.add(label);
+      else editingLabels.delete(label);
+      renderSelectedTagsPreview();
     });
-
-    updatePreview();
+    renderSelectedTagsPreview();
   }
 
   function closeTagLabelModal() {
     if (tagLabelModal) tagLabelModal.hidden = true;
     editingTagIndex = null;
-    restoreRowFocus('.bench-tag-label');
+    restoreRowFocus(".bench-tag-label");
   }
 
   if (tagLabelSaveBtn) {
-    tagLabelSaveBtn.addEventListener('click', () => {
-      if (editingTagIndex === null) return closeTagLabelModal();
-      
-      // Save the changes: collect all tags from the list
+    tagLabelSaveBtn.addEventListener("click", () => {
       const tag = window._timelineTags[editingTagIndex];
-      if (tag) {
-        const selectedValues = Array.from(tagLabelOptionsList?.querySelectorAll('.preset-tag-pill.active') || [])
-          .map(pill => pill.dataset.tagValue)
-          .filter(Boolean);
-        const labels = selectedValues.length > 0 ? selectedValues : ['9999'];
-        tag.label = labels.length === 1 ? labels[0] : labels;
-        renderSelectedTagsPreview(Array.isArray(tag.label) ? tag.label.filter(label => label !== '9999') : (tag.label !== '9999' ? [tag.label] : []));
+      if (!tag) return closeTagLabelModal();
+      const previous = new Set(storedLabels(tag.label));
+      const added = [...editingLabels].filter(label => !previous.has(label));
+      const removed = [...previous].filter(label => !editingLabels.has(label));
+      if (added.length || removed.length) {
+        // Keep raw fragments and duplicates from legacy data unless explicitly deselected.
+        const scalar = typeof tag.label === "string";
+        const raw = Array.isArray(tag.label) ? tag.label : scalar ? tag.label.split(";") : [];
+        const labels = raw.filter(label => editingLabels.has(label) || !previous.has(label)).concat(added);
+        if (!editingLabels.size) tag.label = "9999";
+        else if (!previous.size) tag.label = added.length === 1 ? added[0] : added;
+        else if (scalar && tag.label.includes(";")) tag.label = labels.join(";");
+        else tag.label = Array.isArray(tag.label) || labels.length > 1 ? labels : labels[0];
         window.markDirty();
+        renderTagList();
+        window.updateTimelineMarkers(window._timelineTags);
+        window.updateTagSummary();
       }
-      
-      renderTagList();
-      window.updateTimelineMarkers(window._timelineTags);
-      window.updateTagSummary();
       closeTagLabelModal();
     });
   }
-  tagLabelCloseEls.forEach(el => el.addEventListener('click', closeTagLabelModal));
-  if (tagLabelModal) {
-    tagLabelModal.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') closeTagLabelModal();
-    });
-  }
+  tagLabelCloseEls.forEach(el => el.addEventListener("click", closeTagLabelModal));
+  tagLabelModal?.addEventListener("keydown", event => {
+    if (event.key === "Escape" && !event.isComposing && event.keyCode !== 229) closeTagLabelModal();
+  });
 
   function renderTagList() {
+    if (pickerSession !== window._timelineTags) {
+      pickerSession = window._timelineTags;
+      pendingTagsFromModal = [];
+      pendingTags = [];
+      updateAddTagsButtonText();
+    }
     tagListBody.replaceChildren();
     const sortedTags = [...window._timelineTags].sort((a, b) => a.start - b.start);
     const count = document.getElementById('bench-tag-count');
@@ -528,32 +574,37 @@ function initTags() {
   const addTagModalSaveBtn = document.getElementById('add-tag-modal-save-btn');
   const addTagModalCloseEls = document.querySelectorAll('[data-add-tag-close]');
 
+  const resetAddCustomTag = customTagForm("add", () => pendingTags, label => {
+    pendingTags.push(label);
+    updateAddInitialTagsList();
+  });
+
   function openAddTagModal() {
-    if (preventModalReopenUntilLoaded) return;
-    function showModal() {
+    const session = window._timelineTags;
+    loadPresetTags().then(() => {
+      if (window._timelineTags !== session || !addTagModal) return;
       pendingTags = [...pendingTagsFromModal];
+      resetAddCustomTag();
       updateAddInitialTagsList();
       addTagModal.hidden = false;
-    }
-
-    loadPresetTags().then(showModal);
+      addTagModal.querySelector("button")?.focus();
+    });
   }
 
   function createTagPill(tagValue, isActive, clickHandler) {
-    const pill = document.createElement('button');
-    pill.type = 'button';
-    pill.className = 'preset-tag-pill';
+    const pill = document.createElement("button");
+    pill.type = "button";
+    pill.className = "preset-tag-pill";
     pill.dataset.tagValue = tagValue;
     pill.textContent = tagValue;
-    if (isActive) pill.classList.add('active');
-    pill.addEventListener('click', clickHandler);
+    pill.dir = "auto";
+    pill.setAttribute("aria-pressed", String(isActive));
+    if (isActive) pill.classList.add("active");
+    pill.addEventListener("click", clickHandler);
     return pill;
   }
 
-  loadPresetTags().then(() => {
-    updateAddInitialTagsList();
-    updateAddTagsButtonText();
-  });
+  loadPresetTags();
 
   function updateAddTagsButtonText() {
     if (!openAddTagModalBtn) return;
@@ -567,23 +618,14 @@ function initTags() {
   function closeAddTagModal() {
     if (!addTagModal) return;
     addTagModal.hidden = true;
+    pendingTags = [...pendingTagsFromModal];
+    openAddTagModalBtn?.focus({ preventScroll: true });
   }
 
   function updateAddInitialTagsList() {
-    if (!addInitialTagsList) return;
-    addInitialTagsList.innerHTML = '';
-    const currentSelection = new Set(pendingTags);
-
-    PRESET_TAGS_CACHE.forEach(tagValue => {
-      const pill = createTagPill(tagValue, currentSelection.has(tagValue), () => {
-        const isActive = pill.classList.toggle('active');
-        if (isActive) {
-          if (!pendingTags.includes(tagValue)) pendingTags.push(tagValue);
-        } else {
-          pendingTags = pendingTags.filter(tag => tag !== tagValue);
-        }
-      });
-      addInitialTagsList.appendChild(pill);
+    renderPicker(addInitialTagsList, new Set(pendingTags), (label, active) => {
+      if (active) pendingTags.push(label);
+      else pendingTags = pendingTags.filter(value => value !== label);
     });
   }
 
@@ -593,7 +635,6 @@ function initTags() {
 
   if (addTagModalSaveBtn) {
     addTagModalSaveBtn.addEventListener('click', () => {
-      pendingTags = pendingTags.filter(tag => PRESET_TAGS_CACHE.includes(tag));
       pendingTagsFromModal = [...pendingTags];
       updateAddTagsButtonText();
       updateDraftActions();
@@ -605,7 +646,7 @@ function initTags() {
   addTagModalCloseEls.forEach(el => el.addEventListener('click', closeAddTagModal));
   if (addTagModal) {
     addTagModal.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') closeAddTagModal();
+      if (e.key === 'Escape' && !e.isComposing && e.keyCode !== 229) closeAddTagModal();
     });
   }
 }
