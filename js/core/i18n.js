@@ -105,12 +105,13 @@ const ui = (() => {
   }
 
   document.addEventListener('DOMContentLoaded', () => {
-    translateMarkup(document.documentElement);
     const picker = document.getElementById('interface-language');
+    if (!picker) return;
+    translateMarkup(document.documentElement);
     let initial;
     try { initial = localStorage.getItem('vt-interface-language'); } catch { /* storage is optional */ }
     setLocale(initial);
-    picker?.addEventListener('change', () => {
+    picker.addEventListener('change', () => {
       setLocale(picker.value);
       try { localStorage.setItem('vt-interface-language', locale); } catch { /* session still works */ }
     });

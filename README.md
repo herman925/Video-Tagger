@@ -1,7 +1,5 @@
 # Video Tagger
 
-Choose English, 繁體中文 (Traditional Chinese), or 简体中文 (Simplified Chinese) in the header. The workbench remembers your interface language on this device. You can switch while marking an interval. Shortcut keys, recording IDs, tags, remarks, and the values in session files and exports keep their original form.
-
 Video Tagger lets you mark the start and end of a segment in a recording and add labels, languages, and notes. It was developed for The Education University of Hong Kong's KeySteps@JC programme.
 
 ## Open Video Tagger
@@ -12,6 +10,8 @@ Video Tagger lets you mark the start and end of a segment in a recording and add
 Both Windows packages need the [Microsoft Edge WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). The packages are unsigned, so Windows or your organization may warn or block them. Check the ZIP against `SHA256SUMS` on the release page and follow your organization's rules.
 
 The optional portable cleanup tool previews which app settings and WebView2 files it can remove and asks you to confirm. It does not uninstall the app or wipe the whole profile. It leaves your media, spreadsheet exports, and JSON sessions in place.
+
+In the current source, the language selector in the header offers **English**, **繁體中文** and **简体中文**. You can switch languages while marking an interval. The workbench remembers your choice on this device and preserves shortcut keys, recording IDs, tags, remarks and export values. The linked Windows v0.1.0 packages predate the language selector.
 
 ## Tag a recording
 
