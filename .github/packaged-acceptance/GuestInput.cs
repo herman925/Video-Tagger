@@ -10,6 +10,11 @@ using System.Windows.Forms;
 
 class GuestInput {
     [StructLayout(LayoutKind.Sequential)] struct Rect { public int Left, Top, Right, Bottom; }
+    delegate bool WindowEnumerator(IntPtr handle, IntPtr context);
+    [DllImport("user32.dll")] static extern bool EnumWindows(WindowEnumerator callback, IntPtr context);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr handle);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern int GetClassName(IntPtr handle, System.Text.StringBuilder text, int capacity);
     [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr handle);
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr handle, out Rect rect);
     [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr handle, out Rect rect);
@@ -41,22 +46,43 @@ class GuestInput {
         Require(GetForegroundWindow() == main);
     }
 
+    static AutomationElement FindFileDialog(IntPtr main) {
+        IntPtr dialog = IntPtr.Zero;
+        EnumWindows((handle, context) => {
+            if (handle == main || !Belongs(main, handle) || !IsWindowVisible(handle)) return true;
+            var name = new System.Text.StringBuilder(32);
+            GetClassName(handle, name, name.Capacity);
+            if (name.ToString() != "#32770") return true;
+            dialog = handle;
+            return false;
+        }, IntPtr.Zero);
+        if (dialog != IntPtr.Zero) return AutomationElement.FromHandle(dialog);
+        // Some Chromium-hosted dialogs are accessible under the app provider
+        // without appearing as independent desktop-root UI Automation nodes.
+        return AutomationElement.FromHandle(main).FindFirst(TreeScope.Descendants,
+            new PropertyCondition(AutomationElement.ClassNameProperty, "#32770"));
+    }
+
     // Locate the app-owned standard Win32 Open or Save dialog. No keystrokes
     // are sent to a guessed foreground window, and no file preference is seeded.
     static void FileDialog(IntPtr main, string file) {
-        var filter = new PropertyCondition(AutomationElement.ClassNameProperty, "#32770");
+        string stage = "findDialog";
         bool ownedDialog = false, fileField = false;
-        for (int i = 0; i < 40; i++) {
-            foreach (AutomationElement win in AutomationElement.RootElement.FindAll(TreeScope.Children, filter)) {
-                if (!Belongs(main, new IntPtr(win.Current.NativeWindowHandle))) continue;
+        try {
+            for (int i = 0; i < 40; i++) {
+                var win = FindFileDialog(main);
+                if (win == null) {
+                    Thread.Sleep(150);
+                    continue;
+                }
                 ownedDialog = true;
+                stage = "findControls";
                 var filename = win.FindFirst(TreeScope.Descendants, new OrCondition(
                     new PropertyCondition(AutomationElement.AutomationIdProperty, "1148"),
                     new PropertyCondition(AutomationElement.AutomationIdProperty, "1152"),
                     new PropertyCondition(AutomationElement.AutomationIdProperty, "FileNameControlHost")));
                 var ok = win.FindFirst(TreeScope.Descendants,
                     new PropertyCondition(AutomationElement.AutomationIdProperty, "1"));
-                if (ok == null) continue;
                 var edit = filename == null ? null : filename.FindFirst(TreeScope.Subtree,
                     new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit));
                 if (edit == null) edit = win.FindFirst(TreeScope.Descendants, new AndCondition(
@@ -64,42 +90,51 @@ class GuestInput {
                     new PropertyCondition(AutomationElement.NameProperty, "File name:")));
                 object value;
                 var field = edit ?? filename;
-                if (field == null || !field.TryGetCurrentPattern(ValuePattern.Pattern, out value)) continue;
-                fileField = true;
-                ((ValuePattern)value).SetValue(file);
-                ((InvokePattern)ok.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
-                return;
+                if (field != null && field.TryGetCurrentPattern(ValuePattern.Pattern, out value)) {
+                    fileField = true;
+                    object invoke;
+                    if (ok != null && ok.TryGetCurrentPattern(InvokePattern.Pattern, out invoke)) {
+                        stage = "setPath";
+                        ((ValuePattern)value).SetValue(file);
+                        stage = "confirm";
+                        ((InvokePattern)invoke).Invoke();
+                        return;
+                    }
+                }
+                Thread.Sleep(150);
             }
-            Thread.Sleep(150);
+            throw new TimeoutException();
+        } finally {
+            Console.WriteLine("ownedDialog={0} pathField={1} stage={2}", ownedDialog, fileField, stage);
         }
-        Console.WriteLine("ownedDialog={0} pathField={1}", ownedDialog, fileField);
-        throw new TimeoutException();
     }
 
     static void OpenLocalMedia(IntPtr main) {
         var root = AutomationElement.FromHandle(main);
         for (int i = 0; i < 40; i++) {
             foreach (AutomationElement button in root.FindAll(TreeScope.Descendants, Condition.TrueCondition)) {
-                string name = button.Current.Name;
+                string name = button.Current.Name ?? "";
                 if (!button.Current.IsEnabled ||
                     !(button.Current.AutomationId == "local-video-input" || name == "Open local media" ||
                       name.StartsWith("Choose File", StringComparison.OrdinalIgnoreCase) ||
                       name.StartsWith("Choose a file", StringComparison.OrdinalIgnoreCase))) continue;
+                // The browser file control needs user activation. Prefer an
+                // actual click at its verified screen point.
+                System.Windows.Point target;
+                if (button.TryGetClickablePoint(out target)) {
+                    var point = new Point((int)target.X, (int)target.Y);
+                    Foreground(main);
+                    if (Belongs(main, WindowFromPoint(point)) && SetCursorPos(point.X, point.Y)) {
+                        mouse_event(2, 0, 0, 0, UIntPtr.Zero);
+                        mouse_event(4, 0, 0, 0, UIntPtr.Zero);
+                        return;
+                    }
+                }
                 object action;
                 if (button.TryGetCurrentPattern(InvokePattern.Pattern, out action)) {
                     ((InvokePattern)action).Invoke();
                     return;
                 }
-                // Chromium may expose the HTML label or compound file control
-                // without InvokePattern. Activate its real, verified screen point.
-                System.Windows.Point target;
-                if (!button.TryGetClickablePoint(out target)) continue;
-                var point = new Point((int)target.X, (int)target.Y);
-                Foreground(main);
-                Require(Belongs(main, WindowFromPoint(point)) && SetCursorPos(point.X, point.Y));
-                mouse_event(2, 0, 0, 0, UIntPtr.Zero);
-                mouse_event(4, 0, 0, 0, UIntPtr.Zero);
-                return;
             }
             Thread.Sleep(150);
         }
@@ -175,14 +210,17 @@ class GuestInput {
                     break;
                 case "youtube-status":
                     var localRoot = AutomationElement.FromHandle(main);
-                    var status = localRoot.FindFirst(TreeScope.Descendants, new OrCondition(
+                    var statusNodes = localRoot.FindAll(TreeScope.Descendants, new OrCondition(
                         new PropertyCondition(AutomationElement.AutomationIdProperty, "desktop-youtube-status"),
                         new PropertyCondition(AutomationElement.AutomationIdProperty, "desktop-youtube-open-status")));
-                    string message = status == null ? "" : status.Current.Name;
-                    if (status != null) foreach (AutomationElement s in status.FindAll(TreeScope.Descendants, Condition.TrueCondition)) message += " " + s.Current.Name;
-                    string reason = "local status unavailable";
+                    string message = "";
+                    foreach (AutomationElement status in statusNodes) {
+                        message += " " + status.Current.Name;
+                        foreach (AutomationElement s in status.FindAll(TreeScope.Descendants, Condition.TrueCondition)) message += " " + s.Current.Name;
+                    }
+                    string reason = "pending";
                     if (message.Contains("identity")) reason = "identity rejected";
-                    else if (message.Contains("connection") || message.Contains("did not load")) reason = "hosted player or provider unavailable";
+                    else if (message.Contains("connection") || message.Contains("did not load") || message.Contains("could not open")) reason = "hosted player or provider unavailable";
                     else if (message.Contains("embedded") || message.Contains("private")) reason = "embedding or viewing restricted";
                     else if (message.Contains("Play or pause")) reason = "workbench requested the inline player";
                     Console.WriteLine(reason);

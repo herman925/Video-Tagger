@@ -9,7 +9,7 @@ if (process.platform !== 'win32' || process.env.GITHUB_ACTIONS !== 'true' ||
 }
 const fs = require('node:fs');
 const path = require('node:path');
-const { checks, delay, report, scenario, hasFailures } = require('./runtime.cjs');
+const { checks, report, scenario, until, hasFailures } = require('./runtime.cjs');
 const { local, nativeOpen, exportsAndLayout, session, modeRetention } = require('./local.cjs');
 const { youtube } = require('./youtube.cjs');
 
@@ -28,8 +28,10 @@ const { youtube } = require('./youtube.cjs');
     await scenario('Native YouTube entry without debugging', async ({native}) => {
       await native('open-youtube');
       report('YouTube public entry', 'Attempted', 'Guest keyboard submitted the official sample through the packaged form');
-      await delay(8000);
-      const state = await native('youtube-status');
+      const state = await until(async () => {
+        const result = await native('youtube-status').catch(() => 'pending');
+        return result !== 'pending' && result;
+      }, 33000).catch(() => 'no terminal workbench status observed');
       report('Genuine inline playback', 'Attempted / unavailable', state + '. An advancing clock was not verified.');
     }, { nativeOnly: true });
   }
