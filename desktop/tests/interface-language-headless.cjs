@@ -24,10 +24,13 @@ async function downloadBytes(page, id) {
 }
 
 async function checkKeyboardHelp(page) {
-  for (const [locale, help, helpButton, close] of [
-    ['en', 'Keyboard Shortcuts', 'Keyboard Help', 'Close'],
-    ['zh-Hant', '鍵盤快速鍵', '鍵盤操作說明', '關閉'],
-    ['zh-Hans', '键盘快捷键', '键盘操作说明', '关闭'],
+  for (const [locale, help, helpButton, close, youtubeHelp] of [
+    ['en', 'Keyboard Shortcuts', 'Keyboard Help', 'Close',
+      'When the YouTube player has focus, it handles its own keys. To mark a draft, click Mark Start or Mark End beside the player in Video Tagger.'],
+    ['zh-Hant', '鍵盤快速鍵', '鍵盤操作說明', '關閉',
+      '焦點位於 YouTube 播放器時，按鍵由播放器處理。要標記片段草稿，請在 Video Tagger 按播放器旁的「標記起點」或「標記終點」。'],
+    ['zh-Hans', '键盘快捷键', '键盘操作说明', '关闭',
+      '焦点位于 YouTube 播放器时，按键由播放器处理。要标记片段草稿，请在 Video Tagger 中点击播放器旁的“标记起点”或“标记终点”。'],
   ]) {
     const picker = page.locator('#interface-language');
     await picker.selectOption(locale);
@@ -39,6 +42,7 @@ async function checkKeyboardHelp(page) {
     const trigger = page.getByRole('button', { name: helpButton, exact: true });
     await trigger.focus();
     await page.keyboard.press('Enter');
+    assert.ok(await dialog.getByText(youtubeHelp, { exact: true }).isVisible(), `YouTube focus guidance in ${locale}`);
     const closeButtons = dialog.getByRole('button', { name: close, exact: true });
     assert.ok(await closeButtons.first().evaluate(button => button === document.activeElement), locale);
     assert.deepEqual(await dialog.locator('kbd').allTextContents(),

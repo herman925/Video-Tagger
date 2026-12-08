@@ -18,7 +18,7 @@ function initShortcutHelp() {
         </div>
         <div class="modal-body">
           <p>On the workbench, Space plays or pauses. On a focused button, Space or Enter activates that button. You can type in a text field without triggering shortcuts.</p>
-          <p>When the YouTube player has focus, it handles its own keys. To use I and O again, Tab back to the workbench or click Mark Start or Mark End beside the player.</p>
+          <p>When the YouTube player has focus, it handles its own keys. To mark a draft, click Mark Start or Mark End beside the player in Video Tagger.</p>
           <div class="shortcuts-grid" style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px;">
             <div class="shortcut-item" style="display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--border-color);">
               <span style="font-size: 14px; color: var(--text-secondary);" data-message="shortcuts.playPause">Play/Pause</span>
