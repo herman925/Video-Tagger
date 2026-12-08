@@ -229,4 +229,10 @@ const interfaceMessages = {
   "Could not open the isolated YouTube player: {detail}.": ["無法開啟獨立的 YouTube 播放器：{detail}。", "无法打开隔离的 YouTube 播放器：{detail}。"],
   "{detail} Check the destination or choose another folder.": ["{detail} 請檢查儲存位置或選擇其他資料夾。", "{detail} 请检查保存位置或选择其他文件夹。"],
   "Choose an ordinary .json file.": ["請選擇一般的 .json 檔案。", "请选择普通的 .json 文件。"],
+  "On the workbench, Space plays or pauses. On a focused button, Space or Enter activates that button. You can type in a text field without triggering shortcuts.": ["在工作區按空白鍵可播放或暫停。焦點位於按鈕時，按空白鍵或 Enter 可啟動該按鈕。在文字欄輸入時不會觸發快速鍵。", "在工作区按空格键可播放或暂停。焦点位于按钮上时，按空格键或 Enter 可激活该按钮。在文本框中输入时不会触发快捷键。"],
+  "When the YouTube player has focus, it handles its own keys. To use I and O again, Tab back to the workbench or click Mark Start or Mark End beside the player.": ["焦點位於 YouTube 播放器時，按鍵由播放器處理。要再次使用 I 和 O，請按 Tab 返回工作區，或按播放器旁的「標記起點」或「標記終點」。", "焦点位于 YouTube 播放器时，按键由播放器处理。要再次使用 I 和 O，请按 Tab 返回工作区，或点击播放器旁的“标记起点”或“标记终点”。"],
+  "Audio-only — picture hidden": ["僅播放音訊，影片畫面已隱藏", "仅播放音频，视频画面已隐藏"],
+  "Video mode": ["影片模式", "视频模式"],
+  "Playback could not start. Try Play again, or use Home to open another file.": ["無法開始播放。請再次按「播放」，或返回首頁開啟其他檔案。", "无法开始播放。请再次点击“播放”，或返回首页打开其他文件。"],
+  "Playback could not continue. You can save your tags before using Home to open another file.": ["無法繼續播放。你可以先儲存標籤，再返回首頁開啟其他檔案。", "无法继续播放。你可以先保存标签，再返回首页打开其他文件。"],
 };

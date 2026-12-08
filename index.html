@@ -103,7 +103,7 @@
         <div class="bench-file"><svg class="bench-icon" aria-hidden="true"><use href="#bench-headphones"/></svg>
           <div>
             <h2 id="bench-filename">Recording</h2>
-            <p><strong id="bench-mode">Audio only</strong> <span aria-hidden="true">/</span> <span id="bench-kind">Local file</span></p>
+            <p id="bench-kind">Local file</p>
           </div>
         </div>
       </section>
@@ -126,6 +126,7 @@
           <section class="bench-panel bench-playback bench-transport" aria-labelledby="bench-playback-title">
             <div class="bench-playback-head">
               <h2 id="bench-playback-title">Playback</h2>
+              <p id="bench-mode" class="bench-hint" role="status">Audio-only — picture hidden</p>
               <span id="audio-status" class="time-display">00:00 / 00:00</span>
             </div>
             <div class="playback-controls">
@@ -138,6 +139,7 @@
                 </div>
               </div>
             </div>
+            <p id="local-playback-error" class="local-media-error" role="alert"></p>
           </section>
 
           <section class="bench-panel bench-capture" aria-labelledby="bench-capture-title">

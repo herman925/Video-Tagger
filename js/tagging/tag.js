@@ -425,7 +425,7 @@ function initTags() {
   window.renderTagList = renderTagList;
   document.addEventListener('interface-language-change', renderTagList);
 
-  startTagBtn.addEventListener('click', () => {
+  startTagBtn.addEventListener('click', event => {
     // Read VID directly from input field
     const vidField = document.getElementById('vid-input');
     const currentVID = vidField ? vidField.value.trim() : (window.currentVID || '').trim();
@@ -444,7 +444,9 @@ function initTags() {
     const isReady = (video && video.duration) || window.ytPlayer;
     if (!isReady) return;
 
-    const moveFocus = document.activeElement === startTagBtn;
+    // Keyboard and assistive activations follow the next enabled button.
+    const moveFocus = event.detail === 0 && document.activeElement === startTagBtn;
+    if (event.detail > 0 && document.activeElement === startTagBtn) startTagBtn.blur();
     tagInProgress = { start: currentTime };
     updateMarkStatus();
     startTagBtn.disabled = true;
@@ -456,10 +458,11 @@ function initTags() {
     }
   });
 
-  endTagBtn.addEventListener('click', () => {
+  endTagBtn.addEventListener('click', event => {
     if (!tagInProgress) return;
     const currentTime = getCurrentTime();
-    const moveFocus = document.activeElement === endTagBtn;
+    const moveFocus = event.detail === 0 && document.activeElement === endTagBtn;
+    if (event.detail > 0 && document.activeElement === endTagBtn) endTagBtn.blur();
 
     // Use tags from modal (array) or default to '9999'
     let label = pendingTagsFromModal.length > 0 ? pendingTagsFromModal : ['9999'];
