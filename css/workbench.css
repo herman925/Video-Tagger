@@ -57,6 +57,8 @@
 .bench-actions, .bench-session { flex-wrap: wrap; }
 .bench-session { border-inline-start: 1px solid var(--bench-line); padding-inline-start: 10px; }
 .bench-session > span { font: .75rem var(--bench-mono); color: var(--bench-muted); }
+#session-save-status { flex: 0 0 100%; margin: 0; overflow-wrap: anywhere; }
+#session-save-status:empty { position: absolute; }
 
 /* Two tracks share the width remaining after the gap. The divider stays in that gap. */
 .split-bench.player-active #video-layout {

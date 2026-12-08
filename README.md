@@ -22,7 +22,9 @@ The optional portable cleanup tool previews which app settings and WebView2 file
 
 CSV export needs a VID and at least one segment. Each segment gets a row with the source (local filename or YouTube link), VID, start and end times in seconds and `HH:MM:SS.mmm`, and `0`/`1` columns for each language and each label used. Empty remarks export as `9999`.
 
-The web app downloads the CSV. On Windows, it saves to `Video Tagger\Exports` in your Windows user folder by default. Use **Choose folder** to change the location. JSON session files are separate from that CSV setting.
+The web app downloads the CSV. On Windows, it saves to `Video Tagger\Exports` in your Windows user folder by default. Use **Choose folder** to change the CSV location.
+
+**Save session** opens a file picker on Windows and in browsers that support it. Choose a location for the editable JSON file. After saving, the app shows its filename or, on Windows, its full path. If your browser manages the download, check the suggested filename in your browser’s **Downloads** before closing the app.
 
 ## Run from source
 
