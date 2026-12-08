@@ -25,7 +25,7 @@ async function nativeOpen({ native }) {
   // guest has an accessible desktop but the WebView debug connection fails.
   const [open, choose] = await Promise.allSettled([native('open-local'), native('file', mp4)]);
   if (open.status !== 'fulfilled' || choose.status !== 'fulfilled') {
-    const reason = (choose.reason?.stdout || '').match(/ownedDialog=(True|False) pathField=(True|False)/)?.[0] || 'no selection evidence';
+    const reason = (choose.reason?.stdout || '').match(/ownedDialog=(True|False) pathField=(True|False) stage=(findDialog|findControls|setPath|confirm)/)?.[0] || 'no selection evidence';
     const tree = await native('window').catch(() => 'window unavailable');
     report('Native file picker attempt', 'Observed', `activated=${open.status === 'fulfilled'} selected=${choose.status === 'fulfilled'} ${reason}. ${tree}`);
     throw new Error('Native picker did not complete');
