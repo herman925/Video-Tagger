@@ -1,27 +1,42 @@
-// Headless Chromium only. Loads staged assets from an in-process loopback server;
-// no external requests, Windows windows, WebView DevTools TCP listeners or user files.
 const assert = require('node:assert/strict');
-const { createServer } = require('node:http');
-const { readFile } = require('node:fs/promises');
 const path = require('node:path');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
-const root = path.join(__dirname, '../generated');
+const { checkLocalModes } = require('./local-mode-qa.cjs');
+const desktopRoot = path.join(__dirname, '../generated');
+const webRoot = path.join(__dirname, '../..');
+const fixture = process.argv[2];
+
 const content = { '.html':'text/html', '.css':'text/css', '.js':'text/javascript', '.txt':'text/plain' };
+// Playwright fulfills only these exact URLs, without opening a listening socket.
+const sharedAssets = [
+  'index.html', 'audioControls.js', 'data/preset_tags.txt',
+  'css/main.css', 'css/tagging.css', 'css/video.css', 'css/modern.css', 'css/tags.css',
+  'css/tagsummary.css', 'css/shortcut_help.css', 'css/modals.css', 'css/compact-controls.css', 'css/workbench.css',
+  'js/core/namespace.js', 'js/player/state.js', 'js/player/dom.js', 'js/player/timeline.js',
+  'js/player/controller.js', 'js/core/utils.js', 'js/tagging/tag.js', 'js/tagging/tagsummary.js',
+  'js/tagging/export.js', 'js/tagging/save.js', 'js/core/shortcut.js', 'js/core/shortcut_help.js', 'js/core/main.js',
+];
+const desktopUrl = 'https://desktop.fixture.test/';
+const webUrl = 'https://web.fixture.test/';
+const files = new Map();
+function allowAssets(base, root, assets) {
+  files.set(base, path.join(root, 'index.html'));
+  for (const asset of [...sharedAssets, ...assets]) files.set(base + asset, path.join(root, asset));
+}
+allowAssets(desktopUrl, desktopRoot, ['desktop-youtube.js', 'desktop-export.js', 'desktop.css', 'bench-init.js']);
+allowAssets(webUrl, webRoot, ['js/player/youtubeController.js']);
+
 (async () => {
-  const server = createServer(async (req,res) => {
-    const url = new URL(req.url,'http://127.0.0.1');
-    const item = path.resolve(root,'.'+(url.pathname==='/'?'/index.html':url.pathname));
-    if (!item.startsWith(root + path.sep)) { res.writeHead(404).end(); return; }
-    try { res.writeHead(200,{'content-type':content[path.extname(item)]||'application/octet-stream'}).end(await readFile(item)); }
-    catch { res.writeHead(404).end(); }
-  });
-  await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
-  const origin = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ headless:true, executablePath:process.env.VT_QA_CHROMIUM });
   try {
-    const page = await browser.newPage({viewport:{width:1240,height:880}});
-    await page.route('**/*',route => route.request().url().startsWith(origin+'/') || route.request().url().startsWith('blob:') ? route.continue() : route.abort());
+    const page = await browser.newPage({viewport:{width:1240,height:880}, serviceWorkers:'block'});
+    await page.context().route('**/*', route => {
+      const file = files.get(route.request().url());
+      if (!file || route.request().method() !== 'GET') return route.abort();
+      return route.fulfill({ path: file, contentType: content[path.extname(file)] });
+    });
     await page.addInitScript(() => {
+      if (location.hostname !== 'desktop.fixture.test') return;
       window.geometry = [];
       window.calls = [];
       window.fakeClock = { seconds: 1, duration: 30, state: 2, seek: null };
@@ -37,13 +52,14 @@ const content = { '.html':'text/html', '.css':'text/css', '.js':'text/javascript
         return null;
       }}};
     });
-    await page.goto(origin);
+    await page.goto(desktopUrl);
     assert.ok(!await page.locator('#desktop-youtube-frame').isVisible());
     await page.locator('#desktop-youtube-url').fill('https://www.youtube.com/watch?v=M7lc1UVf-VE');
     await page.locator('#desktop-youtube-open').click();
     const read = () => page.evaluate(() => geometry.at(-1));
     const wait = (check) => page.waitForFunction(check, null, {timeout:4500});
     await wait(() => Boolean(geometry.at(-1)));
+    assert.ok(!await page.locator('#audio-mode-toggle').isVisible(), 'Windows YouTube must remain video-only');
     const wide = await read();
     assert.ok(wide.right - wide.left >= 380);
     const belongs = await page.locator('#desktop-youtube-frame').evaluate(el=>el.parentElement.id);
@@ -84,15 +100,9 @@ const content = { '.html':'text/html', '.css':'text/css', '.js':'text/javascript
     await page.locator('[data-home-trigger]').first().evaluate(n=>n.click());
     await wait(()=>calls.includes('youtube_close'));
     assert.ok(!await page.locator('#desktop-youtube-frame').isVisible());
-    if (process.argv[2]) {
-      await page.locator('#local-video-input').setInputFiles(process.argv[2]);
-      await wait(()=>document.querySelector('video').readyState>=2);
-      assert.equal(await page.locator('#bench-mode').textContent(),'Audio only');
-      await page.locator('#play-pause-btn').click();
-      await wait(()=>document.querySelector('video').currentTime>0.2);
-      await page.locator('#play-pause-btn').click();
-      assert.ok(await page.locator('video').evaluate(v=>v.paused));
-    }
-    console.log(JSON.stringify({wide,stacked,tag,seek:1,modal:true,scroll:true,tooSmall:true,home:true,syntheticLocalPlayback:!!process.argv[2]}));
-  } finally { await browser.close(); server.close(); }
+    await checkLocalModes(page, fixture);
+    await page.goto(webUrl);
+    await checkLocalModes(page, fixture);
+    console.log(JSON.stringify({wide,stacked,tag,seek:1,modal:true,scroll:true,tooSmall:true,home:true,localModes:['staged desktop', 'web']}));
+  } finally { await browser.close(); }
 })().catch(e=>{console.error(e);process.exit(1);});

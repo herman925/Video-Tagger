@@ -6,6 +6,7 @@ const path = require('node:path');
 const net = require('node:net');
 const { spawn, spawnSync } = require('node:child_process');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const { switchLocalMode } = require('./local-mode-qa.cjs');
 const [exe, mp4, webm, corrupt, out] = process.argv.slice(2).map(p => path.resolve(p));
 const nap = ms => new Promise(r => setTimeout(r, ms));
 const exists = p => fs.stat(p).then(() => true, () => false);
@@ -102,13 +103,11 @@ async function metrics(pid) {
     assert.equal(await l('#video').evaluate(v => v.checkVisibility({ opacityProperty: true, visibilityProperty: true })), false);
     await l('#play-pause-btn').click();
     await wait(() => document.querySelector('video').currentTime > .5);
+    await switchLocalMode(p, 'video');
+    await switchLocalMode(p, 'audio');
     await l('#play-pause-btn').click();
     evidence.mp4 = await l('#video').evaluate(v => ({ duration: v.duration, decoded: [v.videoWidth, v.videoHeight] }));
-    const password = 'ks2.0';
-    p.on('dialog', d => { void d.accept(d.type() === 'prompt' ? password : undefined).catch(() => {}); });
-    await p.evaluate(key => { const original = window.prompt; window.prompt = () => key; try { document.querySelector('#audio-mode-toggle').click(); } finally { window.prompt = original; } }, password);
-    await wait(() => window.mediaMode === 'video');
-    assert.equal(await l('#video').evaluate(v => v.checkVisibility({ opacityProperty: true, visibilityProperty: true })), true);
+    await switchLocalMode(p, 'video');
     for (const width of [1440, 390]) {
       await c.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
       const result = await p.evaluate(() => {
@@ -144,10 +143,16 @@ async function metrics(pid) {
     await seek(1.25);
     await l('#jump-time-btn').blur();
     await p.keyboard.press('i');
+    await switchLocalMode(p, 'audio');
+    await switchLocalMode(p, 'video');
+    assert.equal(await l('#tag-remarks-input').inputValue(), '試, "quoted"');
+    assert.equal(await l('#vid-input').inputValue(), VID);
+    assert.ok(await l('#end-tag-btn').isEnabled());
     await seek(3.5);
     await l('#jump-time-btn').blur();
     await p.keyboard.press('o');
     assert.equal(await l('#tag-list-body tr').count(), 1);
+    evidence.localModeSwitch = 'both directions while playing and paused, with a pending interval';
     assert.equal(await l('.timeline-interval').count(), 1);
     await l('#tag-list-body tr').getByRole('button', { name: /Seek to start/ }).press('Enter');
     await wait(() => !document.querySelector('video').seeking && Math.abs(document.querySelector('video').currentTime - 1.25) < .04);

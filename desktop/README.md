@@ -48,6 +48,12 @@ ZIP timestamps and compiler metadata may change across rebuilds; use the SHA256S
 
 Desktop stages only explicitly listed assets, strips external startup requests and supplies a Windows-only YouTube entry, restricts navigation and script sources, and adds four local CSV commands. The native folder chooser does not grant extra filesystem permissions. CSV bytes are the same as the web download, including UTF-8 BOM and LF line endings. Only filenames are cleaned for Windows. JSON uses the normal WebView2 download and file chooser, separately from the CSV destination.
 
+## Headless playback test
+
+From the repository root, run `node desktop/stage.mjs`, then `node desktop/tests/youtube-inline-headless.cjs` with Playwright and Chromium installed. Set `PLAYWRIGHT_MODULE` if Playwright is outside the project. The test loads the web and staged Windows workbenches from an explicit asset list and plays a generated eight-second VP8/Opus recording. It checks both local mode switches, the playhead, saved intervals, and pending edits. The inline Windows YouTube check uses a simulated native bridge.
+
+For packaged playback checks, call `checkLocalModes(page)` from `tests/local-mode-qa.cjs` on the initial WebView2 page of each edition in a disposable Windows environment.
+
 ## Portable test
 
 `tests/portable-qa.cjs` uses an existing Playwright installation (`PLAYWRIGHT_MODULE`) and locally generated MP4, VP8 WebM, and corrupt MP4 fixtures. Pass, in order, the executable from an extracted portable ZIP, the three fixture paths, and a **new** output directory. It uses a temporary WebView2 profile and refuses to use an existing default export folder or CSV preference. Use only a disposable test environment or a profile confirmed to have no existing Video Tagger data. It uses a local CDP endpoint and an unreachable proxy for web-content offline testing; normal startup has neither test flag. Use `QA_SEED_CUSTOM_FOLDER=1` if Windows dialog automation cannot select a custom directory: seed mode verifies restart, custom writes, failure and reset, not the picker confirmation itself.
