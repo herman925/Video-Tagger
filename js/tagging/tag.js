@@ -114,7 +114,10 @@ function initTags() {
     const operation = ++libraryOperation;
     const state = await lib.transaction(change);
     // An older read may finish after a later refresh or a committed edit.
-    if (change || operation === libraryOperation) library = state;
+    if (change || operation === libraryOperation) {
+      library = state;
+      renderInlineTags();
+    }
   }
 
   function pickerLabels(selected) {
@@ -148,13 +151,44 @@ function initTags() {
 
   const search = document.getElementById('draft-tag-search');
   const results = document.getElementById('draft-tag-results');
+  const inlineTags = document.getElementById('draft-tag-options');
+  const inlineManage = document.getElementById('draft-manage-tags');
+  const wideEditor = window.matchMedia('(min-width: 891px) and (min-height: 651px)');
   let searchRevision = 0;
   let pickerOpening = 0;
+
+  function renderInlineTags() {
+    const selected = new Set(draftLabels);
+    const archived = new Set(library.archived.map(tagNameKey));
+    const labels = pickerLabels(selected).filter(label => selected.has(label) || !archived.has(tagNameKey(label)));
+    let pills = [...inlineTags.children];
+    if (labels.length !== pills.length || labels.some((label, index) => label !== pills[index].dataset.tagValue)) {
+      const focused = pills.includes(document.activeElement) ? document.activeElement.dataset.tagValue : null;
+      const scroll = inlineTags.scrollTop;
+      pills = labels.map(label => createTagPill(label, selected.has(label), () => {
+        if (!remarksInput.disabled) updateSelection(label, !draftLabels.includes(label));
+      }));
+      inlineTags.replaceChildren(...pills);
+      inlineTags.scrollTop = scroll;
+      if (focused !== null) {
+        (pills.find(pill => pill.dataset.tagValue === focused) || search).focus({preventScroll:true});
+      }
+    }
+    inlineTags.hidden = Boolean(search.value) || labels.length === 0;
+    for (const pill of pills) {
+      const active = selected.has(pill.dataset.tagValue);
+      pill.classList.toggle('active', active);
+      pill.setAttribute('aria-pressed', String(active));
+      pill.disabled = remarksInput.disabled;
+    }
+  }
+
   function clearTagSearch() {
     ++searchRevision;
     search.value = '';
     results.replaceChildren();
     results.hidden = true;
+    inlineTags.hidden = !inlineTags.childElementCount;
   }
   const pickerSearch = document.getElementById('picker-tag-search');
   const pickerStatus = document.getElementById('picker-tag-status');
@@ -169,6 +203,7 @@ function initTags() {
     draftLabels = draftLabels.filter(value => value !== label);
     if (selected) draftLabels.push(label);
     updateAddTagsButtonText();
+    renderInlineTags();
     updateDraftActions();
   }
   function searchTags(inDialog = false) {
@@ -178,6 +213,7 @@ function initTags() {
     const query = raw.trim();
     if (inDialog) starterButton.hidden = Boolean(query || library.tags.length);
     if (!inDialog && !raw) return clearTagSearch();
+    if (!inDialog) inlineTags.hidden = true;
     const key = tagNameKey(query);
     const labels = pickerLabels(new Set(draftLabels));
     const matches = labels.filter(label => tagNameKey(label).includes(key));
@@ -218,7 +254,7 @@ function initTags() {
       };
       return option;
     };
-    for (const label of inDialog ? matches : matches.slice(0, 6)) {
+    for (const label of inDialog || wideEditor.matches ? matches : matches.slice(0, 6)) {
       const selected = draftLabels.includes(label);
       options.push(createTagPill(label, selected, () => {
         updateSelection(label, !selected);
@@ -250,8 +286,9 @@ function initTags() {
     }
   }
   function syncPickerAvailability() {
-    search.disabled = openAddTagModalBtn.disabled = remarksInput.disabled;
+    search.disabled = openAddTagModalBtn.disabled = inlineManage.disabled = remarksInput.disabled;
     if (search.disabled) clearTagSearch();
+    renderInlineTags();
   }
   new MutationObserver(syncPickerAvailability).observe(remarksInput, {attributes:true, attributeFilter:['disabled']});
   syncPickerAvailability();
@@ -276,6 +313,9 @@ function initTags() {
   }
   wireSearch(search, results, false);
   wireSearch(pickerSearch, addInitialTagsList, true);
+  wideEditor.addEventListener('change', () => {
+    if (search.value && !search.disabled) searchTags();
+  });
   search.addEventListener('focus', async () => {
     const revision = searchRevision;
     try { await updateLibrary(); if (search.value && document.activeElement === search) searchTags(); }
@@ -548,6 +588,7 @@ function initTags() {
       draftLabels = [];
       updateAddTagsButtonText();
     }
+    renderInlineTags();
     renderTagRows();
   }
 
@@ -648,6 +689,7 @@ function initTags() {
     draftLabels = [];
     setSessionLanguages([]);
     updateAddTagsButtonText();
+    renderInlineTags();
     if (remarksInput) remarksInput.value = '';
     updateDraftActions();
     updateMarkStatus('Seek to the beginning, then mark start.');
@@ -815,12 +857,19 @@ function initTags() {
     }
   });
   manageButton.onclick = () => { addTagModal.hidden = true; openLibrary(); };
+  inlineManage.onclick = () => openLibrary(false, () => {
+    if (inlineManage.getClientRects().length) inlineManage.focus({preventScroll:true});
+    else if (openAddTagModalBtn.getClientRects().length) openAddTagModalBtn.focus({preventScroll:true});
+    else document.getElementById('editor-toggle').focus({preventScroll:true});
+    return error => { if (error) tagError(results, error); };
+  });
   starterButton.onclick = () => { addTagModal.hidden = true; openLibrary(true); };
   openAddTagModalBtn.onclick = openPicker;
   addTagModal.querySelectorAll('[data-add-tag-close]').forEach(button => { button.onclick = closePicker; });
   addTagModal.addEventListener('keydown', event => {
     if (event.key === 'Escape' && !event.isComposing && event.keyCode !== 229) closePicker();
   });
+  updateLibrary().catch(() => { /* The search and manager retry and report read failures on demand. */ });
 }
 
 window.initTags = initTags;

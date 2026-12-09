@@ -55,6 +55,27 @@ async function check(page, url) {
     await page.locator('#draft-tag-results').getByRole('button', {name: 'Create “' + tag + '”'}).click();
     await page.waitForFunction(tag => document.querySelector('#draft-selected-tags').textContent.includes(tag), tag);
   }
+  const inline = page.locator('#draft-tag-options');
+  const playChip = inline.getByRole('button', {name:'Play', exact:true});
+  assert.equal(await playChip.getAttribute('aria-pressed'), 'true');
+  await playChip.click();
+  assert.equal(await playChip.getAttribute('aria-pressed'), 'false');
+  await playChip.press('Space');
+  assert.equal(await playChip.getAttribute('aria-pressed'), 'true');
+  assert.ok(await playChip.evaluate(el => el === document.activeElement), 'The one-click chip keeps focus');
+
+  await search.fill('Reading');
+  assert.ok(!await inline.isVisible());
+  assert.ok(await page.locator('#draft-tag-results').getByRole('button', {name:'Reading', exact:true}).isVisible());
+  assert.equal(await page.locator('#draft-tag-results').getByRole('button', {name:/Create/}).count(), 0);
+  await search.press('Escape');
+  assert.ok(await inline.isVisible());
+  const manage = page.locator('#draft-manage-tags');
+  await manage.click();
+  await page.locator('#manage-tags-modal').getByRole('button', {name:'Done', exact:true}).click();
+  assert.ok(await manage.evaluate(el => el === document.activeElement), 'Direct Manage returns to the interval editor');
+  assert.equal(await playChip.getAttribute('aria-pressed'), 'true');
+
   const browse = page.getByRole('button', {name: /^Browse tags/});
   await browse.press('Enter');
   const picker = page.getByRole('dialog', {name: 'Browse tags'});
@@ -69,7 +90,7 @@ async function check(page, url) {
   assert.ok(await page.getByRole('button', {name: 'Create “共同閱讀”'}).evaluate(el => el === document.activeElement));
   await page.keyboard.press('Enter');
   const selection = 'Reading, Play, 共同閱讀';
-  await page.locator('#draft-selected-tags').filter({hasText: selection}).waitFor();
+  await inline.getByRole('button', {name:'共同閱讀', exact:true, pressed:true}).waitFor();
   await page.locator('#end-tag-btn').click();
   await page.locator('#vid-input').fill('LAYOUT-FIXTURE');
   await page.locator('video').evaluate(el => { el.pause(); el.currentTime = 1.75; });
@@ -82,6 +103,12 @@ async function check(page, url) {
     for (const mode of ['workbench', 'focus']) {
       await page.evaluate(mode => { VideoTagger.core.setLayout(mode); scrollTo(0, 0); }, mode);
       await checkDraftActions(page, width);
+      const wide = width === 1280 && height === 900;
+      assert.equal(await inline.isVisible(), wide, 'the one-click chips appear only in the wide editor');
+      assert.equal(await manage.isVisible(), wide, 'direct management is reserved for the wide editor');
+      assert.ok(await browse.isVisible(), 'Browse tags stays available');
+      assert.equal(await inline.locator('[data-tag-value="Play"]').getAttribute('aria-pressed'), 'true',
+        'changing the layout preserves the selection');
       const {playerWidth} = await checkPlacement(page, width, height);
       if (mode === 'workbench') workbenchWidth = playerWidth;
       else if (width === 1280 && height === 900) assert.ok(playerWidth > workbenchWidth, 'Focus gives the player more room');

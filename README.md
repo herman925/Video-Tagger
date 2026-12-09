@@ -26,7 +26,7 @@ Open **Help → Keyboard Shortcuts** or press `?` in the workbench. `Space` play
 
 ## Reusable tags
 
-Open **Browse tags** while marking. Search for a name, select a match, or choose **Create** to save a new reusable label and select it immediately. Choose a selected label again to remove it from the draft. A label found only in an open JSON session appears in that session’s picker. Choose **Save … to library** to use it in future recordings.
+Choose a tag directly in the interval editor when the window has room, or open **Browse tags** for the full picker. Search for a name, select a match, or choose **Create** to save a new reusable label and select it immediately. Choose a selected label again to remove it from the draft. A label found only in an open JSON session appears in that session’s picker. Choose **Save … to library** to use it in future recordings.
 
 **Manage tags** opens the local library. Choose **Add tag**, or use a row’s **More** button to rename or archive a tag. **More → Archived tags** lets you restore it. Existing intervals keep their original labels in JSON, CSV and Excel. The library is stored in the current browser or Windows app profile and persists when you close and reopen the app. Clearing that profile’s site data removes its library.
 

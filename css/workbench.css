@@ -268,9 +268,22 @@ html:has(.split-bench.player-active) { scroll-padding-top: 0; }
 /* The searchable picker shares all draft labels with the full tag dialog. */
 #draft-tag-search { flex: 1 1 8rem; width: 8rem; min-height: 32px; }
 .bench-tag-results { display: flex; flex: 1 0 100%; flex-wrap: wrap; gap: 4px; }
-.bench-capture .compact-field:has(#draft-tag-search) { display: flex; align-items: center; }
+.bench-capture .bench-tag-field { display: flex; align-items: center; }
+#draft-tag-options, #draft-manage-tags { display: none; }
 .bench-review:focus-within, .bench-capture:has(:focus-visible) { border-color: var(--bench-edge); }
 @media (min-width: 891px) and (min-height: 651px) {
+  .bench-tag-field:has(#draft-tag-options:not([hidden])) #draft-selected-tags { display: none; }
+  #draft-tag-options, .bench-tag-results {
+    display: flex; flex: 1 0 100%; flex-wrap: wrap; align-content: flex-start; gap: 4px;
+    max-block-size: 9rem; overflow: auto; padding: 3px 3px 5px;
+  }
+  .split-bench .bench-capture :is(#draft-tag-options, .bench-tag-results) button {
+    border-radius: 24px; overflow-wrap: anywhere; text-align: start;
+  }
+  .split-bench .bench-capture #draft-manage-tags {
+    display: inline-flex; align-items: center; background: transparent;
+    border-color: transparent; color: var(--bench-accent); text-decoration: underline;
+  }
   .split-bench.player-active .app-header-inner { height: 44px; }
   .player-active .bench-source { margin-bottom: 12px; }
   .bench-source #vid-input { height: 30px; }
@@ -291,5 +304,4 @@ html:has(.split-bench.player-active) { scroll-padding-top: 0; }
 }
 @media (max-width: 890px), (max-height: 650px) {
   .bench-capture .compact-controls-row { display: grid; grid-template-columns: minmax(0,1fr); }
-  .bench-capture .compact-field:has(#draft-tag-search) { flex-wrap: wrap; }
 }
