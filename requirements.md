@@ -1,4 +1,4 @@
-# Video Tagger — requirements and workflow for 0.1.6
+# Video Tagger — requirements and workflow for 0.1.7
 
 ## Open or resume a recording
 
@@ -19,7 +19,7 @@ Local media starts in audio-only mode. For a ready file with a video track, **Sw
 ## Capture and review
 
 1. With a ready recording and a Recording ID, select **Mark Start**, then play or seek and select **Mark End**. Seeking keeps captured times fixed. If the end precedes the start, seek forward and mark the end again.
-2. Use **Browse tags** to select reusable or session labels from the searchable picker, or **Find or create a tag** to search or create and select a reusable tag inline. **Manage tags** opens the local library for team pack import, starter tags, renaming and archiving. Select any combination of Cantonese, English and Mandarin, and enter optional remarks. **Add Interval** commits the completed draft to the list, timeline and summary. **Cancel** clears the draft.
+2. When the interval editor is wide, click a tag to select or deselect it. In compact layouts, use **Browse tags** to open the searchable picker. Use **Find or create a tag** to search or create and select a reusable tag inline. **Manage tags** opens the local library for team pack import, starter tags, renaming and archiving. Select any combination of Cantonese, English and Mandarin, and enter optional remarks. **Add Interval** commits the completed draft to the list, timeline and summary. **Cancel** clears the draft.
 3. Select **Tag list** to see the interval count and rows. Each row has separate start and end buttons for seeking. Its tags, languages and remarks open their respective editors. Deleting a row requires confirmation. On the timeline, select an interval to seek to its start. Where intervals overlap, choose the one you want.
 4. Select **Tag summary** for label counts in descending frequency. An unlabeled interval counts as `9999`. The list and summary are separate review tabs, also available under **View**.
 
@@ -41,7 +41,7 @@ Text fields, selectors, IME composition, open menus and dialogs keep their own k
 
 The replacement check runs when you open another recording or session. The browser can warn on navigation or close. Save explicitly before reloading or quitting, including on Windows. Automatic session saving, draft recovery after a crash and guaranteed protection on exit are outside the replacement check.
 
-**File → Export CSV** and **File → Export Excel (.xlsx)** require a Recording ID and at least one added interval. Each row starts with `Video Source`, `VID`, start/end seconds and formatted timestamps, followed by Cantonese, English and Mandarin, then one column per used tag sorted by label, and finally `Remarks`. Language and tag indicators are 0 or 1. Blank remarks export as `9999`. Spreadsheet exports leave session save status unchanged. Windows shows the export path under **File**. **Choose folder** and **Use default folder** apply to both formats.
+**File → Export CSV** and **File → Export Excel (.xlsx)** require a Recording ID and at least one added interval. Each row starts with `Video Source`, `VID`, start/end seconds and formatted timestamps, followed by Cantonese, English and Mandarin, then one column per used tag sorted by label, and finally `Remarks`. Language and tag indicators are 0 or 1. Blank remarks export as `9999`. Spreadsheet exports leave session save status unchanged. Windows shows the export path under **File**. **Choose folder** and **Use default folder** apply to both formats. If the app cannot prepare the file in the selected folder, choose a new folder and retry, use the default folder and retry, or cancel. The retry uses the original export.
 
 ## Technical notes
 

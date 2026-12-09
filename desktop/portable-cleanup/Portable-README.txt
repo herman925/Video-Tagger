@@ -1,4 +1,4 @@
-Video Tagger 0.1.6 — Windows x64 portable + optional cleanup
+Video Tagger 0.1.7 — Windows x64 portable + optional cleanup
 ==========================================================
 
 Extract the ZIP to a folder you control. Run video-tagger.exe to tag local
