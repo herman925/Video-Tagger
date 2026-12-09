@@ -1,4 +1,4 @@
-# Video Tagger — requirements and workflow for 0.1.7
+# Video Tagger — requirements and workflow for 0.1.71
 
 ## Open or resume a recording
 

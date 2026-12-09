@@ -11,9 +11,9 @@ Both Windows packages need the [Microsoft Edge WebView2 Evergreen Runtime](https
 
 The optional portable cleanup tool previews which app settings and WebView2 files it can remove and asks you to confirm. It does not uninstall the app or wipe the whole profile. It leaves your media, spreadsheet exports, and JSON sessions in place.
 
-## Tag a recording in 0.1.7
+## Tag a recording in 0.1.71
 
-These instructions describe the 0.1.7 source. The Windows v0.1.0 downloads above use an earlier interface. Version 0.1.7 checks for edits made while a replacement source is loading, adds one-click tags in the wide interval editor, and lets Windows users retry Excel and CSV exports when the selected folder is unavailable.
+These instructions describe the 0.1.71 source. The Windows v0.1.0 downloads above use an earlier interface. Version 0.1.71 checks for edits made while a replacement source is loading, adds one-click tags in the wide interval editor, and lets Windows users retry Excel and CSV exports when the selected folder is unavailable.
 
 1. Select **Choose local file** for video or audio, or paste a link to one embeddable video and select **Open YouTube**. YouTube needs internet access. The **Recording ID** starts with the local filename without its last extension, or the YouTube video ID. You can edit it.
 2. In **Workbench**, the interval editor sits beside the player on wide screens, with review below. For a larger player, choose **View → Focus view**. Use **Edit draft** and **Review** as needed. Switching views keeps the recording, draft and added intervals. **View** also offers light and dark themes and remembers your interface language (English, 繁體中文 or 简体中文).
