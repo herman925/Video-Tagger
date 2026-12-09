@@ -26,21 +26,30 @@ fn safe_stem(input: &str) -> String {
     if device { format!("_{stem}") } else { stem.to_owned() }
 }
 
-pub fn write_csv(folder: &Path, is_default: bool, stem: &str, text: &str) -> io::Result<PathBuf> {
+#[derive(Debug)]
+pub enum WriteError {
+    DestinationUnavailable,
+    Unconfirmed(io::Error),
+}
+
+pub fn write_csv(folder: &Path, is_default: bool, stem: &str, text: &str) -> Result<PathBuf, WriteError> {
     write_spreadsheet(folder, is_default, stem, "csv", text.as_bytes())
 }
 
-pub fn write_xlsx(folder: &Path, is_default: bool, stem: &str, bytes: &[u8]) -> io::Result<PathBuf> {
+pub fn write_xlsx(folder: &Path, is_default: bool, stem: &str, bytes: &[u8]) -> Result<PathBuf, WriteError> {
     write_spreadsheet(folder, is_default, stem, "xlsx", bytes)
 }
 
 // This helper is private: the two format-specific callers own their extensions.
-fn write_spreadsheet(folder: &Path, is_default: bool, stem: &str, extension: &str, bytes: &[u8]) -> io::Result<PathBuf> {
-    if is_default { fs::create_dir_all(folder)?; }
+fn write_spreadsheet(folder: &Path, is_default: bool, stem: &str, extension: &str, bytes: &[u8]) -> Result<PathBuf, WriteError> {
+    // Until publication, only a temporary file can exist. It is safe to offer a retry.
+    let unavailable = |_| WriteError::DestinationUnavailable;
+    if is_default { fs::create_dir_all(folder).map_err(unavailable)?; }
     let stem = safe_stem(stem);
-    let mut temp = tempfile::Builder::new().prefix(".video-tagger-").suffix(".tmp").tempfile_in(folder)?;
-    temp.write_all(bytes)?;
-    temp.as_file().sync_all()?;
+    let mut temp = tempfile::Builder::new().prefix(".video-tagger-").suffix(".tmp")
+        .tempfile_in(folder).map_err(unavailable)?;
+    temp.write_all(bytes).map_err(unavailable)?;
+    temp.as_file().sync_all().map_err(unavailable)?;
     for n in 1..=1000 {
         let name = if n == 1 { format!("{stem}.{extension}") } else { format!("{stem} ({n}).{extension}") };
         let destination = folder.join(name);
@@ -48,10 +57,10 @@ fn write_spreadsheet(folder: &Path, is_default: bool, stem: &str, extension: &st
         match temp.persist_noclobber(&destination) {
             Ok(_) => return Ok(destination),
             Err(e) if e.error.kind() == io::ErrorKind::AlreadyExists => temp = e.file,
-            Err(e) => return Err(e.error),
+            Err(e) => return Err(WriteError::Unconfirmed(e.error)),
         }
     }
-    Err(io::Error::new(io::ErrorKind::AlreadyExists, "All 1000 filenames are taken; use a different VID."))
+    Err(WriteError::Unconfirmed(io::Error::new(io::ErrorKind::AlreadyExists, "All 1000 filenames are taken; use a different VID.")))
 }
 
 #[cfg(test)]
@@ -92,8 +101,22 @@ mod tests {
     fn missing_custom_folder_is_never_created() {
         let root = tempfile::tempdir().unwrap();
         let missing = root.path().join("missing");
-        assert!(write_csv(&missing, false, "tag", "test").is_err());
+        let workbook = b"PK\x03\x04example workbook bytes";
+        assert!(matches!(
+            write_xlsx(&missing, false, "Report", workbook),
+            Err(WriteError::DestinationUnavailable)
+        ));
+        assert!(matches!(
+            write_csv(&missing, false, "Report", "test"),
+            Err(WriteError::DestinationUnavailable)
+        ));
         assert!(!missing.exists());
+
+        let default = root.path().join("Exports");
+        let written = write_xlsx(&default, true, "Report", workbook).unwrap();
+        assert_eq!(written, default.join("Report.xlsx"));
+        assert_eq!(fs::read(written).unwrap(), workbook);
+        assert_eq!(fs::read_dir(default).unwrap().count(), 1);
     }
 
     #[test]

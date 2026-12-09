@@ -135,7 +135,10 @@ test("Windows routes binary Excel bytes to its shared spreadsheet destination", 
   const buttons = new Map([["csv-status", statusElement()]]);
   const document = {
     getElementById(id) {
-      if (!buttons.has(id)) buttons.set(id, { disabled: false, textContent: "", addEventListener(_, handler) { this.click = handler; } });
+      if (!buttons.has(id)) buttons.set(id, Object.assign(statusElement(), {
+        disabled: false,
+        addEventListener(_, handler) { this.click = handler; },
+      }));
       return buttons.get(id);
     },
     addEventListener(_, handler) { handler(); },

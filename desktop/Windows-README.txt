@@ -73,9 +73,11 @@ packs add nothing. Repeated imports keep existing spellings and archived tags.
 File > Export Excel (.xlsx) and Export CSV require a Recording ID and at least
 one added interval. Both save to %USERPROFILE%\Video Tagger\Exports by default.
 Choose folder changes the location for both formats. Use default folder resets
-the choice without moving files. Duplicate names get a numbered suffix. If a
-custom folder is missing, the app reports an error. Check File for the saved
-path or suggested next steps.
+the choice without moving files. Duplicate names get a numbered suffix. If the
+app cannot prepare the file in the selected folder, use Choose folder and retry
+or Use default folder and retry. These actions retry the original export only
+after you choose a destination. Cancel retry discards the pending export.
+Check File for the saved path or suggested next steps.
 
 The shared spreadsheet directory setting lives in %APPDATA%\com.videotagger.desktop.
 WebView2 stores its local profile (including theme) under

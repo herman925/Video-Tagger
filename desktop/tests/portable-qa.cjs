@@ -319,11 +319,12 @@ async function metrics(pid) {
     const moved = path.join(out, 'preserved-custom-exports');
     await fs.rename(custom, moved);
     await p2.locator('#export-btn').click();
-    await p2.waitForFunction(() => document.querySelector('#csv-status').textContent.startsWith('Could not confirm the CSV save'));
+    await p2.waitForFunction(() => document.querySelector('#csv-status').textContent.startsWith('Could not write the spreadsheet to the selected folder.'));
     assert.ok(!await exists(custom));
     assert.deepEqual(await fs.readFile(path.join(moved, `${basename}.csv`)), csv);
     assert.equal((await fs.readdir(defaultFolder)).length, 2);
     evidence.unavailableCustom = { actionable: true, notRecreated: true, noDefaultFallback: true };
+    await p2.getByRole('button', { name: 'Cancel retry', exact: true }).click();
     await p2.locator('#reset-csv-folder').click();
     await p2.waitForFunction(folder => document.querySelector('#csv-status').textContent === `Spreadsheet folder: ${folder}`, defaultFolder);
     evidence.reset = true;

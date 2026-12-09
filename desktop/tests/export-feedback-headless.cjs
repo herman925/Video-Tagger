@@ -57,6 +57,7 @@ async function checkSpreadsheet(page, origin) {
   const custom = `C:/Fixture/${'LongFolderName'.repeat(10)}/資料`;
   await page.addInitScript(defaultFolder => {
     let folder = defaultFolder;
+    window.workbookWrites = [];
     window.__TAURI__ = { core: { invoke: async (command, args) => {
       if (command === 'csv_folder') return folder;
       if (command === 'reset_csv_folder') return folder = defaultFolder;
@@ -68,6 +69,7 @@ async function checkSpreadsheet(page, origin) {
       }
       if (command === 'export_csv' || command === 'export_xlsx') return new Promise((resolve, reject) => {
         const excel = command === 'export_xlsx';
+        if (excel) window.workbookWrites.push({ folder, payload: Array.from(args) });
         const stem = excel ? new TextDecoder().decode(args.subarray(0, args.indexOf(0))) : args.stem;
         window.finishWrite = error => error ? reject(error) : resolve(`${folder}/${stem}.${excel ? 'xlsx' : 'csv'}`);
       });
@@ -133,6 +135,42 @@ async function checkSpreadsheet(page, origin) {
     await save.click();
     await page.evaluate(() => window.finishWrite('Could not save to the selected folder.'));
     assert.equal(await status.innerText(), 'Could not save to the selected folder.');
+  }
+  assert.equal(await jsonStatus.innerText(), savedJson);
+
+  const excel = group.getByRole('button', { name: 'Export Excel (.xlsx)', exact: true });
+  const chooseAndRetry = group.getByRole('button', { name: 'Choose folder and retry', exact: true });
+  const defaultAndRetry = group.getByRole('button', { name: 'Use default folder and retry', exact: true });
+  const cancelRetry = group.getByRole('button', { name: 'Cancel retry', exact: true });
+  const unavailable = 'spreadsheet_destination_unavailable';
+  const writeCount = () => page.evaluate(() => window.workbookWrites.length);
+  const retryStatus = 'Could not write the spreadsheet to the selected folder. Choose another folder or use the default to retry.';
+
+  await excel.click();
+  await page.evaluate(error => window.finishWrite(error), unavailable);
+  assert.equal(await status.innerText(), retryStatus);
+  const failedCount = await writeCount();
+  await chooseAndRetry.click(); // Canceling the folder picker does not write a copy.
+  assert.equal(await writeCount(), failedCount);
+  assert.equal(await status.innerText(), retryStatus);
+  await cancelRetry.click();
+  assert.equal(await writeCount(), failedCount);
+  assert.equal(await status.innerText(), folderText(custom));
+  assert.equal(await choose.evaluate(el => document.activeElement === el), true);
+
+  const recoveryFolder = 'C:/Fixture/Available';
+  for (const [method, folder] of [[chooseAndRetry, recoveryFolder], [defaultAndRetry, defaultFolder]]) {
+    await excel.click();
+    await page.evaluate(error => window.finishWrite(error), unavailable);
+    if (method === chooseAndRetry) await page.evaluate(folder => { window.nextFolder = folder; }, folder);
+    await method.click();
+    await page.waitForFunction(() => document.querySelector('#csv-status').textContent === 'Saving Excel workbook…');
+    const [initial, retried] = await page.evaluate(() => window.workbookWrites.slice(-2));
+    assert.equal(retried.folder, folder);
+    assert.deepEqual(retried.payload, initial.payload);
+    await page.evaluate(() => window.finishWrite());
+    assert.ok((await status.innerText()).startsWith('Saved Excel workbook to ' + folder + '/'));
+    assert.equal(await cancelRetry.count(), 0);
   }
   assert.equal(await jsonStatus.innerText(), savedJson);
   await reset.click();

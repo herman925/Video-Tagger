@@ -44,7 +44,8 @@ html = change(html, /<link rel="stylesheet" href="css\/workbench\.css">/,
   '$&\n  <link rel="stylesheet" href="desktop.css">');
 html = change(html, /(<div class="spreadsheet-actions">[\s\S]*?)(\s*<\/div>)/, `$1
                 <button id="choose-csv-folder" type="button" class="btn-outline">Choose folder</button>
-                <button id="reset-csv-folder" type="button" class="btn-outline">Use default folder</button>$2`);
+                <button id="reset-csv-folder" type="button" class="btn-outline">Use default folder</button>
+                <button id="cancel-export-retry" type="button" class="btn-outline" hidden>Cancel retry</button>$2`);
 html = change(html, /Your browser chooses the download location\./, 'Checking spreadsheet folder…');
 // Tauri hashes the script assets; do not allow arbitrary inline scripts.
 const inline = /<script>\s*([\s\S]*?)<\/script>/;
