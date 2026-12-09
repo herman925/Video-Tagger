@@ -176,3 +176,18 @@ test("Windows routes binary Excel bytes to its shared spreadsheet destination", 
   await document.getElementById("reset-csv-folder").click();
   assert.equal(status.textContent, "Spreadsheet folder: Default exports");
 });
+
+test('both Windows ZIPs include the root licence and retain their existing files', () => {
+  const read = path => readFileSync(new URL(path, root), 'utf8');
+  const script = read('desktop/package-windows.ps1');
+  assert.ok(script.includes(String.raw`$licence = Join-Path $PSScriptRoot '..\LICENSE'`));
+  const entries = [...script.matchAll(/Name = "[^"]*-(Installer|Portable-with-Cleanup)\.zip"; Files = @\(([^)]*)\)/g)]
+    .map(([, name, files]) => [name, files.split(', ')]);
+  assert.deepEqual(entries, [
+    ['Installer', ['$setup', '$readme', '$notices', '$licence']],
+    ['Portable-with-Cleanup', ['$app', '$readme', '$portableReadme', '$notices', '$cleanup', '$licence']],
+  ]);
+  const requiredNotice = read('LICENSE').split(/\r?\n/).find(line => line.startsWith('Required Notice: '));
+  assert.ok(requiredNotice);
+  assert.ok(read('desktop/Windows-README.txt').split(/\r?\n/).includes(requiredNotice));
+});

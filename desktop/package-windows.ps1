@@ -18,9 +18,10 @@ $notices = Join-Path $out 'ThirdPartyNotices.txt'
 if ($LASTEXITCODE -ne 0) { throw 'Could not generate dependency notices.' }
 $readme = Join-Path $PSScriptRoot 'Windows-README.txt'
 $portableReadme = Join-Path $PSScriptRoot 'portable-cleanup\Portable-README.txt'
+$licence = Join-Path $PSScriptRoot '..\LICENSE'
 $zipFiles = @(
-    @{Name = "Video-Tagger-$version-Windows-x64-Installer.zip"; Files = @($setup, $readme, $notices)},
-    @{Name = "Video-Tagger-$version-Windows-x64-Portable-with-Cleanup.zip"; Files = @($app, $readme, $portableReadme, $notices, $cleanup)}
+    @{Name = "Video-Tagger-$version-Windows-x64-Installer.zip"; Files = @($setup, $readme, $notices, $licence)},
+    @{Name = "Video-Tagger-$version-Windows-x64-Portable-with-Cleanup.zip"; Files = @($app, $readme, $portableReadme, $notices, $cleanup, $licence)}
 )
 $lines = foreach ($item in $zipFiles) {
     $zip = Join-Path $out $item.Name

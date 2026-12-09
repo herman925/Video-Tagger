@@ -84,5 +84,12 @@ WebView2 stores its local profile (including theme) under
 %LOCALAPPDATA%\com.videotagger.desktop by default. Removing the portable folder
 does not remove settings or exports.
 
-See ThirdPartyNotices.txt for locked application dependencies. Shared WebView2
+Video Tagger is free for non-commercial use only; commercial use is not
+permitted (see the bundled LICENSE). Modified or redistributed copies must
+keep the following Required Notice line:
+
+Required Notice: Copyright 2026 Herman Chan (https://github.com/herman925/Video-Tagger)
+
+Bundled third-party libraries keep their own licences, listed in
+ThirdPartyNotices.txt. Shared WebView2
 is provided separately by Microsoft under Microsoft's terms.
