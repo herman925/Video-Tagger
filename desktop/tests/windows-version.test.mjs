@@ -5,8 +5,8 @@ import { test } from 'node:test';
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const json = path => JSON.parse(read(path));
 
-test('Windows packages target the reviewed 0.1.7 release', () => {
-  assert.equal(json('package.json').version, '0.1.7');
+test('Windows packages target the reviewed 0.1.71 release', () => {
+  assert.equal(json('package.json').version, '0.1.71');
 });
 
 test('Windows build manifests, first-party locks and bundled guides agree on the release', () => {
