@@ -61,3 +61,9 @@ The web app is plain HTML, CSS, and JavaScript. From the repository root, run `p
 For Windows builds, see the [Windows guide on main](https://github.com/herman925/Video-Tagger/blob/main/desktop/README.md). The [guide at v0.1.0](https://github.com/herman925/Video-Tagger/blob/v0.1.0/desktop/README.md) documents the source used for the published ZIPs. The Windows app uses a [separately hosted YouTube player](https://herman925.github.io/Video-Tagger/desktop-player/v1/).
 
 For the older v0.1.0 release, inline YouTube tagging was tested on the shipped portable executable. Local audio was checked separately in a headless test, not on that exact executable. Setup, installed launch, uninstall, and full live isolation were not tested. The in-app player’s compliance with YouTube’s desktop client identity requirements is unconfirmed.
+
+## Licence
+
+Video Tagger is free to use for any non-commercial purpose. Commercial use is not permitted. Modified or redistributed copies must carry the Required Notice line from [LICENSE](LICENSE).
+
+The app is licensed under [PolyForm Noncommercial 1.0.0](https://spdx.org/licenses/PolyForm-Noncommercial-1.0.0.html). Bundled third-party libraries keep their own licences.
