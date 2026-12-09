@@ -96,7 +96,8 @@ function initSourceOpener() {
     const check = {reuse: !activate, pausePreview: Boolean(activate && needsConfirmation)};
     await recheck(check);
     signal.throwIfAborted();
-    if (needsConfirmation) {
+    // Pending tag writes can select a draft while readiness is being checked.
+    if (active && (hasUnsavedChanges || window.hasIntervalDraft?.())) {
       const confirmed = window.confirm(ui.message('Replace this session and discard unsaved changes and the interval draft?'));
       signal.throwIfAborted();
       if (!confirmed) { leave(); return; }

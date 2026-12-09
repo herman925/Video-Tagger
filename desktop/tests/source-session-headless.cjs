@@ -181,6 +181,167 @@ for (const staged of [false, true]) {
   });
 }
 
+for (const [scenario, expectedPrompts] of [
+  ['decline', 1], ['accept', 1], ['reject after acceptance', 1],
+  ['reject before confirmation', 0], ['cancel', 0], ['supersede', 0],
+]) {
+  test(`Windows opener protects a draft selected during readiness: ${scenario}`, () => withWorkbench(true, async (page, url) => {
+    await page.addInitScript(scenario => {
+      window.prompts = 0;
+      window.confirm = () => {
+        prompts++;
+        return scenario === 'accept' || scenario === 'reject after acceptance';
+      };
+      window.__TAURI__ = {core:{async invoke(cmd, args) {
+        if (cmd === 'youtube_open') return 'original-native-session';
+        if (cmd !== 'youtube_snapshot') return null;
+        // Hold the shared commit's readiness snapshot, not a background poll.
+        if (window.holdReadiness && /at commit \(.*\/js\/core\/source\.js:/.test(new Error().stack)) {
+          window.holdReadiness = false;
+          await new Promise(resolve => { window.releaseReadiness = resolve; });
+          if (scenario === 'reject before confirmation') throw new Error('Disconnected');
+        } else if (scenario === 'reject after acceptance' && prompts &&
+            /at commit \(.*\/js\/core\/source\.js:/.test(new Error().stack)) {
+          throw new Error('Disconnected');
+        }
+        return {seconds:4, duration:120, state:2, visible:!!args.frame};
+      }}};
+    }, scenario);
+    await page.goto(url);
+    const source = 'https://youtu.be/M7lc1UVf-VE';
+    await page.locator('#session-file-input').setInputFiles(session(source, 'Original'));
+    await idIs(page, 'Original');
+    await page.evaluate(() => {
+      window.originalRows = _timelineTags;
+      const library = VideoTagger.tagging.library;
+      const transaction = library.transaction;
+      library.transaction = async change => {
+        if (change) {
+          library.transaction = transaction;
+          await new Promise(resolve => { window.releaseTagWrite = resolve; });
+        }
+        return transaction(change);
+      };
+    });
+    const label = 'Delayed draft label';
+    const search = page.locator('#draft-tag-search');
+    await search.fill(label);
+    await search.press('Enter');
+    await page.waitForFunction(() => window.releaseTagWrite);
+
+    const picker = await openSourcePicker(page, 'session');
+    await page.evaluate(() => { window.holdReadiness = true; });
+    await picker.setFiles(session(source, 'Replacement'));
+    await page.waitForFunction(() => window.releaseReadiness);
+    assert.deepEqual(await page.evaluate(() => [currentVID, hasUnsavedChanges, hasIntervalDraft(), prompts]),
+      ['Original', false, false, 0]);
+    await page.evaluate(() => releaseTagWrite());
+    await page.waitForFunction(() => hasIntervalDraft());
+    const selection = page.locator('#draft-selected-tags');
+    assert.equal(await selection.textContent(), label);
+
+    if (scenario === 'cancel') await page.locator('#cancel-source').click();
+    if (scenario === 'supersede') {
+      await page.locator('#desktop-youtube-url').fill('https://example.com/invalid');
+      await page.locator('#desktop-youtube-open').click();
+      await page.locator('#desktop-youtube-open-status[data-error]').waitFor();
+    }
+    await page.evaluate(async () => {
+      releaseReadiness();
+      // Let the resolved snapshot and its commit continuation drain, even on abort.
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+    if (scenario.startsWith('reject')) await page.locator('#source-match[data-error]').waitFor();
+    if (scenario === 'decline' || scenario === 'accept') await page.locator('#cancel-source').waitFor({state:'hidden'});
+
+    const state = await page.evaluate(() => ({prompts, vid:currentVID, draft:hasIntervalDraft()}));
+    assert.equal(state.prompts, expectedPrompts, `Unexpected confirmation count; final state: ${JSON.stringify(state)}`);
+    if (scenario === 'accept') {
+      assert.equal(state.vid, 'Replacement');
+      assert.equal(state.draft, false);
+    } else {
+      assert.equal(state.vid, 'Original');
+      assert.equal(state.draft, true);
+      assert.equal(await selection.textContent(), label);
+      assert.ok(await page.evaluate(() => _timelineTags === originalRows));
+    }
+  }));
+}
+
+for (const scenario of ['clean candidate', 'draft canceled during readiness', 'selection canceled during readiness']) {
+  test(`Windows candidate visibility lease: ${scenario} (controlled native boundary)`, () => withWorkbench(true, async (page, url) => {
+    await page.addInitScript(() => {
+      window.prompts = 0;
+      window.leases = [];
+      window.closedCandidates = [];
+      window.nativeClock = {seconds:4, duration:120, state:1};
+      window.confirm = () => { prompts++; return false; };
+      window.__TAURI__ = {core:{async invoke(cmd, args) {
+        if (cmd === 'youtube_open') return 'candidate';
+        if (cmd === 'youtube_close') closedCandidates.push(args.session);
+        if (cmd !== 'youtube_snapshot') return null;
+        // Model the existing native/hosted visibility contract: hiding pauses,
+        // granting a visible lease again does not autoplay the official player.
+        leases.push(args.frame);
+        if (!args.frame) nativeClock.state = 2;
+        if (window.holdReadiness && /at commit \(.*\/js\/core\/source\.js:/.test(new Error().stack)) {
+          window.holdReadiness = false;
+          await new Promise(resolve => { window.releaseReadiness = resolve; });
+        }
+        return {...nativeClock, visible:!!args.frame};
+      }}};
+    });
+    await page.goto(url);
+    await page.locator('#session-file-input').setInputFiles(session('original.webm', 'Original'));
+    await page.locator('#local-video-input').setInputFiles(await local('original.webm'));
+    await idIs(page, 'Original');
+    if (scenario !== 'clean candidate') await page.locator('#tag-remarks-input').fill('Temporary draft');
+    await page.evaluate(() => {
+      window.originalRows = _timelineTags;
+      window.originalDecoder = document.querySelector('#video');
+      window.holdReadiness = true;
+      VideoTagger.core.openSource('youtube');
+    });
+    await page.locator('#desktop-youtube-url').fill('https://youtu.be/M7lc1UVf-VE');
+    await page.locator('#desktop-youtube-open').click();
+    await page.waitForFunction(() => window.releaseReadiness);
+    assert.equal(await page.locator('#cancel-interval-btn').isVisible(), false);
+    assert.equal(await page.evaluate(() => leases.at(-1) === null), scenario !== 'clean candidate',
+      'Only the initially pending draft revokes the candidate preview lease at the held check');
+    assert.deepEqual(await page.evaluate(() => [currentVID, hasUnsavedChanges, hasIntervalDraft(), _timelineTags === originalRows]),
+      ['Original', false, scenario !== 'clean candidate', true]);
+    if (scenario === 'draft canceled during readiness') {
+      // Controlled, not a user-reachable click: the opener hides draft controls.
+      // Invoke the real Cancel handler rather than injecting clean/draft flags.
+      await page.locator('#cancel-interval-btn').evaluate(button => button.click());
+      assert.deepEqual(await page.evaluate(() => [currentVID, hasUnsavedChanges, hasIntervalDraft(), _timelineTags === originalRows]),
+        ['Original', false, false, true]);
+    }
+    if (scenario === 'selection canceled during readiness') await page.locator('#cancel-source').click();
+    await page.evaluate(async () => {
+      releaseReadiness();
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+    assert.equal(await page.evaluate(() => prompts), 0);
+    if (scenario === 'selection canceled during readiness') {
+      assert.deepEqual(await page.evaluate(() => [currentVID, hasUnsavedChanges, hasIntervalDraft(),
+        _timelineTags === originalRows, document.querySelector('#video') === originalDecoder, closedCandidates]),
+      ['Original', false, true, true, true, ['candidate']]);
+      assert.equal(await page.locator('#tag-remarks-input').inputValue(), 'Temporary draft');
+    } else {
+      await idIs(page, 'M7lc1UVf-VE');
+      await page.waitForFunction(() => leases.at(-1) !== null && ytPlayer.getPlayerState() === 2);
+      assert.deepEqual(await page.evaluate(() => [currentVideoSource, hasUnsavedChanges, hasIntervalDraft(), _timelineTags.length,
+        document.querySelector('#tag-remarks-input').value, closedCandidates]),
+      ['https://youtu.be/M7lc1UVf-VE', false, false, 0, '', []]);
+      // Both clean and canceled-draft paths regain a visible lease and remain
+      // paused: ordinary activation also hides the frame before leaving opener.
+      assert.ok(await page.evaluate(() => leases.some(frame => frame === null)));
+      assert.equal(await page.locator('#desktop-youtube-frame').isVisible(), true);
+    }
+  }));
+}
+
 for (const reuse of [false, true]) {
   test('local decoder failure during confirmation preserves the session when ' + (reuse ? 'resuming the same file' : 'opening a replacement'), async () => {
     await withWorkbench(false, async (page, url) => {
