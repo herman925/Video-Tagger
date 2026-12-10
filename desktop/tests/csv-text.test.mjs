@@ -155,3 +155,27 @@ for (const [name, label, flag, secondScore, owner] of collisionCases) {
     assert.equal(normalized.indexOf('track (score)'), owner === 'score' ? score : owner === 'flag' ? flagColumn : -1);
   });
 }
+
+// Expectations measured from the pinned main export before the alias change.
+const numberedAliases = [
+  ['numbered score survives two flag contenders', ['Track (score)', ' Track (score) '], 'Track (score) [2]', '0.75', ''],
+  ['literal numbered flag keeps its values', ['Track (score)', 'Track (score) [2]'], 'Track (score) [2]', '0', '1'],
+  ['score keeps its next available legacy alias', ['Track (score)', 'Track (score) [2]'], 'Track (score) [3]', '0.75', ''],
+  ['numbered flag keeps its name with a compatibility variant', ['Track (score)', 'Track (score) [2]', 'Ｔｒａｃｋ （ｓｃｏｒｅ） ［２］'], 'Track (score) [2]', '0', '1'],
+];
+for (const [name, labels, legacyName, before, after] of numberedAliases) {
+  test(`CSV legacy identity: ${name}`, () => {
+    const scored = { ...interval, label: ['Track'], scores: { Track: 0.75 } };
+    const flags = { ...interval, start: 2, label: labels };
+    const output = tags => csv(tags, 'r.webm', '00123');
+    const bytes = output([scored, flags]);
+    assert.equal(bytes, output([flags, scored]));
+    const [headers, first, second] = bytes.split('\n').map(line => line.split(','));
+    const key = value => value.normalize('NFKC').trim().toLowerCase();
+    const index = headers.findIndex(value => key(value) === key(legacyName));
+    assert.ok(index >= 0);
+    assert.deepEqual([first[index], second[index]], [before, after]);
+    const flag = headers.indexOf('Track');
+    assert.deepEqual([first[flag], first[flag + 1], second[flag], second[flag + 1]], ['1', '0.75', '0', '']);
+  });
+}

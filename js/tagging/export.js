@@ -49,7 +49,7 @@ function initExport() {
 }
 
 function spreadsheetCsv(tags, videoSource, vid) {
-  const { header, rows, csvColumns } = spreadsheetRows(tags, videoSource, vid, legacyCsvTime, true);
+  const { header, rows, csvColumns, legacyLabel } = spreadsheetRows(tags, videoSource, vid, legacyCsvTime, true);
   const escapeCsv = value => `"${value.replace(/"/g, '""')}"`;
   // Quoting a CSV field alone does not prevent spreadsheet formula interpretation.
   // Normalize only for detection; keep the original text after a visible prefix that is not stripped as CSV quoting.
@@ -69,9 +69,38 @@ function spreadsheetCsv(tags, videoSource, vid) {
     if (!groups.has(keys[i])) groups.set(keys[i], []);
     groups.get(keys[i]).push(i);
   }
-  const aliases = [...names];
+  // Reconstruct only the old header plan, not a second set of data rows.
+  const legacy = spreadsheetRows(tags, videoSource, vid, legacyCsvTime, false, true);
+  const legacyNames = legacy.header.map(name => needsTextPrefix(name) ? marker + name : name);
+  const legacyKeys = legacyNames.map(key);
+  const counts = new Map();
+  for (const k of legacyKeys) counts.set(k, (counts.get(k) ?? 0) + 1);
+  const identity = (label, score) => JSON.stringify([label, !!score]);
+  const current = new Map();
+  csvColumns.forEach((column, i) => {
+    if (!column) return;
+    const id = identity(legacyLabel(column.label), column.score);
+    current.set(id, current.has(id) ? null : i);
+  });
+  const numbered = new Map();
+  legacyKeys.forEach((k, i) => {
+    const column = legacy.csvColumns[i];
+    if (!column || counts.get(k) !== 1 || !/ \[\d+\]$/.test(k)) return;
+    numbered.set(k, {
+      name: legacyNames[i], index: encode(legacy.header[i]) === legacyNames[i]
+        ? current.get(identity(column.label, column.score)) : undefined,
+    });
+    reserved.add(k);
+  });
+
+  const aliases = [];
+  const used = new Set();
+  const assign = (i, name) => {
+    aliases[i] = name;
+    used.add(key(name));
+  };
+  const pending = [];
   for (const group of groups.values()) {
-    if (group.length === 1) continue;
     const fixed = group.find(i => !csvColumns[i]);
     const exactOwners = group.filter(i => {
       const column = csvColumns[i];
@@ -79,18 +108,30 @@ function spreadsheetCsv(tags, videoSource, vid) {
       const exact = column.score ? `${column.label} (score)` : column.label;
       return exact === header[i] && exact === exact.normalize('NFKC').trim();
     });
-    // Reserve fixed names; otherwise keep only a unique normalization-stable
-    // legacy spelling. Flags and scores follow the same rule.
-    const keep = fixed ?? (exactOwners.length === 1 ? exactOwners[0] : undefined);
+    // Fixed names remain reserved. A plain collision otherwise has one owner
+    // only if exactly one original spelling survives normalization.
+    const keep = fixed ?? (group.length === 1 ? group[0] : exactOwners.length === 1 ? exactOwners[0] : undefined);
+    const protection = numbered.get(keys[group[0]]);
+    if (keep !== undefined && (keep === fixed || !protection || protection.index === keep)) assign(keep, names[keep]);
+    pending.push(group);
+  }
+  for (const [k, { name, index }] of numbered) {
+    if (index === null || index === undefined || aliases[index] !== undefined || used.has(k)) continue;
+    // Do not change the decision about a plain-name collision, even when
+    // that collision left its original name deliberately unused.
+    if (groups.has(k) && keys[index] !== k) continue;
+    assign(index, name);
+  }
+  for (const group of pending) {
     const ordered = group.slice().sort((a, b) => compareCsvIdentity(names[a], names[b]) ||
       compareCsvIdentity(csvColumns[a]?.label ?? '', csvColumns[b]?.label ?? ''));
     let suffix = 2;
     for (const i of ordered) {
-      if (i === keep) continue;
+      if (aliases[i] !== undefined) continue;
       let name;
       do { name = `${names[i].trim()} [${suffix++}]`; } while (reserved.has(key(name)));
       reserved.add(key(name));
-      aliases[i] = name;
+      assign(i, name);
     }
   }
   const csvHeader = aliases.map((name, i) =>
@@ -110,7 +151,7 @@ function compareCsvIdentity(a, b) {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-function spreadsheetRows(tags, videoSource, vid, formatTimestamp, preserveLabelIdentity = false) {
+function spreadsheetRows(tags, videoSource, vid, formatTimestamp, preserveLabelIdentity = false, headersOnly = false) {
   const normalizeLabels = (raw) => {
     if (Array.isArray(raw)) {
       return raw.filter(label => label && label !== '9999').map(label => String(label).trim()).filter(Boolean);
@@ -131,9 +172,9 @@ function spreadsheetRows(tags, videoSource, vid, formatTimestamp, preserveLabelI
     ? (Array.isArray(raw) ? raw : String(raw || '').split(';')).filter(label =>
         typeof label === 'string' && (Array.isArray(raw) ? label !== '9999' : label.trim() !== '9999') && label.trim())
     : intervalScoring.labels(raw);
+  const legacyLabel = label => scored && (scoredLabels.has(label) || scoredLabels.has(label.trim())) ? label : label.trim();
   const exportLabels = tag => preserveLabelIdentity ? csvLabels(tag.label) : scored
-    ? intervalScoring.labels(tag.label).map(label => scoredLabels.has(label) || scoredLabels.has(label.trim()) ? label : label.trim())
-    : normalizeLabels(tag.label);
+    ? intervalScoring.labels(tag.label).map(legacyLabel) : normalizeLabels(tag.label);
   const uniqueTagLabels = new Set(tags.flatMap(exportLabels));
   const display = label => preserveLabelIdentity && !scoredLabels.has(label) && !scoredLabels.has(label.trim()) ? label.trim() : label;
   const sortedTagLabels = Array.from(uniqueTagLabels).sort((a, b) => display(a).localeCompare(display(b)));
@@ -181,6 +222,12 @@ function spreadsheetRows(tags, videoSource, vid, formatTimestamp, preserveLabelI
     SPREADSHEET_COLUMNS.remarks,
   ];
 
+  const csvColumns = (preserveLabelIdentity || headersOnly) ? [
+    ...SPREADSHEET_COLUMNS.recording.map(() => null), ...SPREADSHEET_COLUMNS.languages.map(() => null),
+    ...sortedTagLabels.flatMap(label => scoreHeaders.has(label) ? [{ label }, { label, score: true }] : [{ label }]),
+    null,
+  ] : undefined;
+  if (headersOnly) return { header: headerParts, csvColumns };
   const rows = tags
     .slice()
     .sort((a, b) => a.start - b.start)
@@ -199,12 +246,7 @@ function spreadsheetRows(tags, videoSource, vid, formatTimestamp, preserveLabelI
         formatTimestamp(tag.start), formatTimestamp(tag.end),
         ...languagePresence, ...tagPresence, remarks];
     });
-  const csvColumns = preserveLabelIdentity ? [
-    ...SPREADSHEET_COLUMNS.recording.map(() => null), ...SPREADSHEET_COLUMNS.languages.map(() => null),
-    ...sortedTagLabels.flatMap(label => scoreHeaders.has(label) ? [{ label }, { label, score: true }] : [{ label }]),
-    null,
-  ] : undefined;
-  return { header: headerParts, rows, csvColumns };
+  return { header: headerParts, rows, csvColumns, legacyLabel };
 }
 
 function spreadsheetStem(vid) {
