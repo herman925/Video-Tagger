@@ -63,7 +63,7 @@ test('CSV keeps fixed columns, imported flags and generated scores distinct and 
   const first = values(lines[1]);
   const second = values(lines[2]);
   assert.deepEqual([first.Remarks, first['Remarks [3]'], first['Remarks [2]'], second['Remarks [3]'], second['Remarks [2]']], ['Actual note', '1', '0', '0', '1']);
-  assert.deepEqual([first["Track [2]"], first['Track (score) [2]'], first['Track (score)'], second["Track [2]"], second[" Track "]], ['1', '0.75', '1', '0', '1']);
+  assert.deepEqual([first.Track, first['Track (score) [2]'], first['Track (score)'], second.Track, second["Track [2]"]], ['1', '0.75', '1', '0', '1']);
   assert.deepEqual([first['[text] [text] @note'], first['[text] @note'], second['[text] @note'], second['[text] @note (score)']], ['1', '0', '1', '0.25']);
 });
 
@@ -104,4 +104,40 @@ test('CSV allocates distinct aliases for a group of equivalent imported header n
   assert.equal(new Set(headers.map(name => name.trim().toLowerCase())).size, headers.length);
   assert.deepEqual(headers.slice(9, -1).map((_, i) => fields[9 + i]), Array(82).fill('1'));
   assert.ok(headers.includes(`${label} [82]`));
+});
+
+test('exact scored label owns the plain flag even when a padded scored label sorts first', () => {
+  const exact = { ...interval, label: ['Observation'], scores: { Observation: 0.5 } };
+  const padded = { ...interval, start: 2, label: [' Observation'], scores: { ' Observation': 0.25 } };
+  for (const tags of [[exact, padded], [padded, exact]]) {
+    const [headers, first, second] = csv(tags, 'r.webm', '00123').split('\n').map(line => line.split(','));
+    const index = headers.indexOf('Observation');
+    assert.deepEqual([headers[index + 1], first[index], first[index + 1], second[index]], ['Observation (score)', '1', '0.5', '0']);
+  }
+});
+
+test('locale-equal noncolliding display labels retain their original stable order', () => {
+  const labels = ['Example​', 'Example'];
+  assert.equal(labels[0].localeCompare(labels[1]), 0);
+  const csvHeader = csv([{ ...interval, label: labels }], 'r.webm', '00123').split('\n')[0];
+  assert.equal(csvHeader, prefix + labels.join(',') + ',Remarks');
+});
+
+test('an imported compatibility-equivalent flag cannot take over generated score data', () => {
+  const tags = [{ ...interval, label: ['Track', 'Ｔｒａｃｋ （ｓｃｏｒｅ）'], scores: { Track: 0.75 } }];
+  const [headers, fields] = csv(tags, 'r.webm', '00123').split('\n').map(line => line.split(','));
+  const track = headers.indexOf('Track');
+  assert.deepEqual([headers[track + 1], fields[track + 1]], ['Track (score) [2]', '0.75']);
+  assert.equal(fields[headers.indexOf('Ｔｒａｃｋ （ｓｃｏｒｅ）')], '1');
+});
+
+test('two canonical normalized-equivalent score labels both get explicit stable aliases', () => {
+  const upper = { ...interval, label: ['Track'], scores: { Track: 0.75 } };
+  const lower = { ...interval, start: 2, label: ['track'], scores: { track: 0.25 } };
+  for (const tags of [[upper, lower], [lower, upper]]) {
+    const [headers, first, second] = csv(tags, 'r.webm', '00123').split('\n').map(line => line.split(','));
+    assert.equal(headers.some(name => name.toLowerCase() === 'track (score)'), false);
+    assert.deepEqual([headers[headers.indexOf('Track') + 1], headers[headers.indexOf('track [2]') + 1]], ['Track (score) [2]', 'track (score) [3]']);
+    assert.deepEqual([first[headers.indexOf('Track') + 1], second[headers.indexOf('track [2]') + 1]], ['0.75', '0.25']);
+  }
 });
