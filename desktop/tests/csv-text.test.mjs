@@ -59,11 +59,12 @@ test('CSV keeps fixed columns, imported flags and generated scores distinct and 
   const names = lines[0].split(',').map(name => name.replace(/^"|"$/g, ''));
   assert.equal(new Set(names.map(name => name.trim().toLowerCase())).size, names.length);
   assert.equal(names.at(-1), 'Remarks');
+  assert.ok(!names.includes('Track (score)'));
   const values = line => Object.fromEntries(names.map((name, i) => [name, line.split(',')[i].replace(/^"|"$/g, '')]));
   const first = values(lines[1]);
   const second = values(lines[2]);
   assert.deepEqual([first.Remarks, first['Remarks [3]'], first['Remarks [2]'], second['Remarks [3]'], second['Remarks [2]']], ['Actual note', '1', '0', '0', '1']);
-  assert.deepEqual([first.Track, first['Track (score) [2]'], first['Track (score)'], second.Track, second["Track [2]"]], ['1', '0.75', '1', '0', '1']);
+  assert.deepEqual([first.Track, first['Track (score) [2]'], first['Track (score) [3]'], second.Track, second["Track [2]"]], ['1', '0.75', '1', '0', '1']);
   assert.deepEqual([first['[text] [text] @note'], first['[text] @note'], second['[text] @note'], second['[text] @note (score)']], ['1', '0', '1', '0.25']);
 });
 
@@ -112,7 +113,7 @@ test('exact scored label owns the plain flag even when a padded scored label sor
   for (const tags of [[exact, padded], [padded, exact]]) {
     const [headers, first, second] = csv(tags, 'r.webm', '00123').split('\n').map(line => line.split(','));
     const index = headers.indexOf('Observation');
-    assert.deepEqual([headers[index + 1], first[index], first[index + 1], second[index]], ['Observation (score)', '1', '0.5', '0']);
+    assert.deepEqual([headers[index + 1], first[index], first[index + 1], second[index]], ['Observation (score) [2]', '1', '0.5', '0']);
   }
 });
 
@@ -127,17 +128,19 @@ test('an imported compatibility-equivalent flag cannot take over generated score
   const tags = [{ ...interval, label: ['Track', 'Ｔｒａｃｋ （ｓｃｏｒｅ）'], scores: { Track: 0.75 } }];
   const [headers, fields] = csv(tags, 'r.webm', '00123').split('\n').map(line => line.split(','));
   const track = headers.indexOf('Track');
-  assert.deepEqual([headers[track + 1], fields[track + 1]], ['Track (score) [2]', '0.75']);
-  assert.equal(fields[headers.indexOf('Ｔｒａｃｋ （ｓｃｏｒｅ）')], '1');
+  assert.deepEqual([headers[track + 1], fields[track + 1]], ['Track (score)', '0.75']);
+  assert.equal(fields[headers.findIndex(name => name.normalize('NFKC').toLowerCase() === 'track (score)')], '0.75');
+  assert.equal(fields[headers.indexOf('Ｔｒａｃｋ （ｓｃｏｒｅ） [2]')], '1');
 });
 
 test('two canonical normalized-equivalent score labels both get explicit stable aliases', () => {
-  const upper = { ...interval, label: ['Track'], scores: { Track: 0.75 } };
+  const upper = { ...interval, label: ['Track', 'Track (score)'], scores: { Track: 0.75 } };
   const lower = { ...interval, start: 2, label: ['track'], scores: { track: 0.25 } };
   for (const tags of [[upper, lower], [lower, upper]]) {
     const [headers, first, second] = csv(tags, 'r.webm', '00123').split('\n').map(line => line.split(','));
     assert.equal(headers.some(name => name.toLowerCase() === 'track (score)'), false);
     assert.deepEqual([headers[headers.indexOf('Track') + 1], headers[headers.indexOf('track [2]') + 1]], ['Track (score) [2]', 'track (score) [3]']);
     assert.deepEqual([first[headers.indexOf('Track') + 1], second[headers.indexOf('track [2]') + 1]], ['0.75', '0.25']);
+    assert.equal(first[headers.indexOf('Track (score) [4]')], '1');
   }
 });

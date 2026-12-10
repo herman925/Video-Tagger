@@ -76,14 +76,19 @@ function spreadsheetCsv(tags, videoSource, vid) {
       const column = csvColumns[i];
       if (!column) return 0; // Fixed columns never lose their names.
       const canonical = column.label === column.label.normalize('NFKC').trim();
-      return (column.score ? 3 : 1) + (canonical ? 0 : 1);
+      return (column.score ? 1 : 3) + (canonical ? 0 : 1);
     };
     const ordered = group.slice().sort((a, b) => priority(a) - priority(b) ||
       compareCsvIdentity(csvColumns[a]?.label ?? '', csvColumns[b]?.label ?? ''));
-    // An imported flag keeps its own name; generated scores use aliases. If
-    // equally canonical scores collide, none claims the ambiguous plain name.
+    // A score keeps its plain name only if it is the unique score claim and
+    // no flag already claimed the same name before compatibility normalization.
     const first = ordered[0];
-    const keep = csvColumns[first]?.score && priority(first) === priority(ordered[1]) ? undefined : first;
+    const scoreCount = group.filter(i => csvColumns[i]?.score).length;
+    const legacyKey = name => name.trim().toLowerCase();
+    const exactFlagConflict = group.some(i => csvColumns[i] && !csvColumns[i].score &&
+      legacyKey(header[i]) === legacyKey(header[first]));
+    const keep = !csvColumns[first] || scoreCount === 0 || (scoreCount === 1 && !exactFlagConflict)
+      ? first : undefined;
     let suffix = 2;
     for (const i of ordered) {
       if (i === keep) continue;
