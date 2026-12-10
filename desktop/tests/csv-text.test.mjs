@@ -25,7 +25,7 @@ test('ordinary unscored CSV keeps released headers and legacy remark bytes', () 
 test('unscored CSV keeps imported punctuation in one header cell and treats a leading sigil as text', () => {
   const tags = [{ ...interval, label: ['@note, "draft"\nnext'] }];
   assert.equal(csv(tags, 'recording.webm', '00123'),
-    `${prefix}"'@note, ""draft""\nnext",Remarks\n"recording.webm","00123",${row},1,"9999"\n`);
+    `${prefix}"[text] @note, ""draft""\nnext",Remarks\n"recording.webm","00123",${row},1,"9999"\n`);
 });
 
 test('scored CSV protects text in headers and data without altering negative numeric scores', () => {
@@ -33,6 +33,14 @@ test('scored CSV protects text in headers and data without altering negative num
   const tags = [{ ...interval, label: [label], scores: { [label]: -0.25 }, remarks: '​  =Note "draft"' }];
   const original = JSON.stringify(tags);
   assert.equal(csv(tags, ' -recording.webm', '+00123'),
-    `${prefix}"'\t  ＋Label","'\t  ＋Label (score)",Remarks\n"' -recording.webm","'+00123",${row},1,-0.25,"'​  =Note ""draft"""\n`);
+    `${prefix}"[text] \t  ＋Label","[text] \t  ＋Label (score)",Remarks\n"[text]  -recording.webm","[text] +00123",${row},1,-0.25,"[text] ​  =Note ""draft"""\n`);
   assert.equal(JSON.stringify(tags), original);
+});
+
+test("CSV quotes imported headers containing an internal tab", () => {
+  const tags = [{ ...interval, label: ["Observation	Draft"] }];
+  assert.equal(csv(tags, "recording.webm", "00123"),
+    `${prefix}"Observation	Draft",Remarks
+"recording.webm","00123",${row},1,"9999"
+`);
 });

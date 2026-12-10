@@ -52,11 +52,11 @@ function spreadsheetCsv(tags, videoSource, vid) {
   const { header, rows } = spreadsheetRows(tags, videoSource, vid, legacyCsvTime);
   const escapeCsv = value => `"${value.replace(/"/g, '""')}"`;
   // Quoting a CSV field alone does not prevent spreadsheet formula interpretation.
-  // Normalize only for detection; keep the original text after the apostrophe.
+  // Normalize only for detection; keep the original text after a visible prefix that is not stripped as CSV quoting.
   const needsTextPrefix = value => /^[\s\p{Cc}\p{Cf}]*[=+@-]/u.test(value.normalize('NFKC')) ||
     /^[\p{Zs}\p{Cf}]*[\t\r\n]/u.test(value);
-  const textCell = value => escapeCsv(needsTextPrefix(value) ? "'" + value : value);
-  const csvHeader = header.map(name => needsTextPrefix(name) || /[,;"\r\n]/.test(name) ? textCell(name) : name);
+  const textCell = value => escapeCsv(needsTextPrefix(value) ? "[text] " + value : value);
+  const csvHeader = header.map(name => needsTextPrefix(name) || /[,;"\t\r\n]/.test(name) ? textCell(name) : name);
   let csv = `${csvHeader.join(',')}\n`;
   for (const [source, id, start, end, startTime, endTime, ...rest] of rows) {
     const note = rest.pop();
