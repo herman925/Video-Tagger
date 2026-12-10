@@ -51,7 +51,7 @@ withWorkbench(false, async (page, webUrl) => {
   assert.equal(await page.locator('#session-save-status').innerText(), sessionStatus);
   assert.deepEqual(csv, Buffer.from([
     '\uFEFFVideo Source,VID,Start (s),End (s),Start (HH:MM:SS.mmm),End (HH:MM:SS.mmm),Cantonese,English,Mandarin,共同閱讀,Remarks',
-    '"課堂.webm","00123",0.125,1.250,00:00:00.125,00:00:01.250,1,0,1,1,"=觀察 """"開始"""""',
+    '"課堂.webm","00123",0.125,1.250,00:00:00.125,00:00:01.250,1,0,1,1,"\'=觀察 ""開始"""',
     '"課堂.webm","00123",5.125,6.100,00:00:05.125,00:00:06.099,0,0,0,0,"9999"',
     '',
   ].join('\n')));
