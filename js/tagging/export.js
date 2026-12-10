@@ -49,26 +49,45 @@ function initExport() {
 }
 
 function spreadsheetCsv(tags, videoSource, vid) {
-  const { header, rows } = spreadsheetRows(tags, videoSource, vid, legacyCsvTime);
+  const { header, rows } = spreadsheetRows(tags, videoSource, vid, legacyCsvTime, true);
   const escapeCsv = value => `"${value.replace(/"/g, '""')}"`;
   // Quoting a CSV field alone does not prevent spreadsheet formula interpretation.
   // Normalize only for detection; keep the original text after a visible prefix that is not stripped as CSV quoting.
   const needsTextPrefix = value => /^[\s\p{Cc}\p{Cf}]*[=+@-]/u.test(value.normalize('NFKC')) ||
     /^[\p{Zs}\p{Cf}]*[\t\r\n]/u.test(value);
-  const textCell = value => escapeCsv(needsTextPrefix(value) ? "[text] " + value : value);
-  const csvHeader = header.map(name => needsTextPrefix(name) || /[,;"\t\r\n]/.test(name) ? textCell(name) : name);
+  const marker = '[text] ';
+  // Strip exactly one marker to decode a protected value, including literal markers.
+  const needsEncoding = value => value.startsWith(marker) || needsTextPrefix(value);
+  const encode = value => needsEncoding(value) ? marker + value : value;
+  const textCell = value => escapeCsv(encode(value));
+  const names = header.map(encode);
+  const key = name => name.normalize('NFKC').trim().toLowerCase();
+  const reserved = new Set(names.map(key));
+  const fixedStart = SPREADSHEET_COLUMNS.recording.length + SPREADSHEET_COLUMNS.languages.length;
+  const used = new Set([...names.slice(0, fixedStart), names.at(-1)].map(key));
+  const csvHeader = names.map((base, i) => {
+    let name = base;
+    // Keep fixed headers and existing suffix-like names; number only collisions.
+    if (i >= fixedStart && i < names.length - 1) {
+      for (let suffix = 2; used.has(key(name)) || (name !== base && reserved.has(key(name))); suffix++) {
+        name = `${base} [${suffix}]`;
+      }
+      used.add(key(name));
+    }
+    return needsEncoding(header[i]) || /[,;"\t\r\n]/.test(name) ? escapeCsv(name) : name;
+  });
   let csv = `${csvHeader.join(',')}\n`;
   for (const [source, id, start, end, startTime, endTime, ...rest] of rows) {
     const note = rest.pop();
     // Preserve the released double escaping for ordinary remarks only.
-    const remarks = needsTextPrefix(note) ? textCell(note) : escapeCsv(note.replace(/"/g, '""'));
+    const remarks = needsEncoding(note) ? textCell(note) : escapeCsv(note.replace(/"/g, '""'));
     csv += [textCell(source), textCell(id), start.toFixed(3), end.toFixed(3),
       startTime, endTime, ...rest, remarks].join(',') + '\n';
   }
   return csv;
 }
 
-function spreadsheetRows(tags, videoSource, vid, formatTimestamp) {
+function spreadsheetRows(tags, videoSource, vid, formatTimestamp, preserveLabelIdentity = false) {
   const normalizeLabels = (raw) => {
     if (Array.isArray(raw)) {
       return raw.filter(label => label && label !== '9999').map(label => String(label).trim()).filter(Boolean);
@@ -85,18 +104,23 @@ function spreadsheetRows(tags, videoSource, vid, formatTimestamp) {
   const scoredLabels = new Set(tags.flatMap(tag => Object.keys(tag.scores || {})));
   const scored = scoredLabels.size > 0;
   // The released normalization is unchanged unless scoring would merge distinct raw labels.
-  const exportLabels = tag => scored
+  const csvLabels = raw => !scored
+    ? (Array.isArray(raw) ? raw : String(raw || '').split(';')).filter(label =>
+        typeof label === 'string' && (Array.isArray(raw) ? label !== '9999' : label.trim() !== '9999') && label.trim())
+    : intervalScoring.labels(raw);
+  const exportLabels = tag => preserveLabelIdentity ? csvLabels(tag.label) : scored
     ? intervalScoring.labels(tag.label).map(label => scoredLabels.has(label) || scoredLabels.has(label.trim()) ? label : label.trim())
     : normalizeLabels(tag.label);
   const uniqueTagLabels = new Set(tags.flatMap(exportLabels));
-  const sortedTagLabels = Array.from(uniqueTagLabels).sort((a, b) => a.localeCompare(b));
+  const sortedTagLabels = Array.from(uniqueTagLabels).sort((a, b) => preserveLabelIdentity && !scored ? a.trim().localeCompare(b.trim()) : a.localeCompare(b));
 
+  const display = label => preserveLabelIdentity && !scoredLabels.has(label) && !scoredLabels.has(label.trim()) ? label.trim() : label;
   const reserved = new Set([...SPREADSHEET_COLUMNS.recording, ...SPREADSHEET_COLUMNS.languages,
-    ...sortedTagLabels, SPREADSHEET_COLUMNS.remarks].map(name => name.trim().toLowerCase()));
+    ...sortedTagLabels.map(display), SPREADSHEET_COLUMNS.remarks].map(name => name.trim().toLowerCase()));
   const scoreHeaders = new Map();
   for (const label of sortedTagLabels) {
     if (!scoredLabels.has(label)) continue;
-    const base = `${label} (score)`;
+    const base = `${display(label)} (score)`;
     let name = base;
     for (let suffix = 2; reserved.has(name.trim().toLowerCase()); suffix++) name = `${base} [${suffix}]`;
     reserved.add(name.trim().toLowerCase());
@@ -106,7 +130,7 @@ function spreadsheetRows(tags, videoSource, vid, formatTimestamp) {
   const headerParts = [
     ...SPREADSHEET_COLUMNS.recording,
     ...SPREADSHEET_COLUMNS.languages,
-    ...sortedTagLabels.flatMap(label => scoreHeaders.has(label) ? [label, scoreHeaders.get(label)] : [label]),
+    ...sortedTagLabels.flatMap(label => scoreHeaders.has(label) ? [display(label), scoreHeaders.get(label)] : [display(label)]),
     SPREADSHEET_COLUMNS.remarks,
   ];
 

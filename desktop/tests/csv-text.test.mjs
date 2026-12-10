@@ -44,3 +44,34 @@ test("CSV quotes imported headers containing an internal tab", () => {
 "recording.webm","00123",${row},1,"9999"
 `);
 });
+
+test('CSV reserves the text marker without changing stored data', () => {
+  assert.equal(csv([{ ...interval, remarks: '[text] note' }], '[text] recording.webm', '[text] 00123'),
+    `${prefix}Observation,Remarks\n"[text] [text] recording.webm","[text] [text] 00123",${row},1,"[text] [text] note"\n`);
+});
+
+test('CSV keeps fixed columns, imported flags and generated scores distinct and correctly aligned', () => {
+  const tags = [
+    { ...interval, label: ['Remarks', 'Track', 'Track (score)', '[text] @note'], scores: { Track: 0.75 }, remarks: 'Actual note' },
+    { ...interval, start: 2, label: ['Remarks [2]', ' Track ', '@note'], scores: { '@note': 0.25 } },
+  ];
+  const lines = csv(tags, 'recording.webm', '00123').trimEnd().split('\n');
+  const names = lines[0].split(',').map(name => name.replace(/^"|"$/g, ''));
+  assert.equal(new Set(names.map(name => name.trim().toLowerCase())).size, names.length);
+  assert.equal(names.at(-1), 'Remarks');
+  const values = line => Object.fromEntries(names.map((name, i) => [name, line.split(',')[i].replace(/^"|"$/g, '')]));
+  const first = values(lines[1]);
+  const second = values(lines[2]);
+  assert.deepEqual([first.Remarks, first['Remarks [3]'], first['Remarks [2]'], second['Remarks [3]'], second['Remarks [2]']], ['Actual note', '1', '0', '0', '1']);
+  assert.deepEqual([first["Track [2]"], first['Track (score) [2]'], first['Track (score)'], second["Track [2]"], second[" Track "]], ['1', '0.75', '1', '0', '1']);
+  assert.deepEqual([first['[text] [text] @note'], first['[text] @note'], second['[text] @note'], second['[text] @note (score)']], ['1', '0', '1', '0.25']);
+});
+
+test('unscored imported labels retain identities when display names trim to the same text', () => {
+  const tags = [interval, { ...interval, start: 2, label: [' Observation '] }];
+  const lines = csv(tags, 'recording.webm', '00123').trimEnd().split('\n');
+  assert.match(lines[0], /,Observation(?: \[2\])?,Observation(?: \[2\])?,Remarks$/);
+  assert.notEqual(lines[0].split(',').at(-2), lines[0].split(',').at(-3));
+  const pairs = lines.slice(1).map(line => line.split(',').slice(-3, -1).join(','));
+  assert.deepEqual(pairs.sort(), ['0,1', '1,0']);
+});
