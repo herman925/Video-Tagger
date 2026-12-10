@@ -35,7 +35,7 @@ async function withWorkbench(staged, run, { channel, profile } = {}) {
       await route.abort();
     });
     const page = await context.newPage();
-    await run(page, origin + '/index.html');
+    return await run(page, origin + '/index.html');
   } finally {
     if (browser) await browser.close();
     else await context.close();

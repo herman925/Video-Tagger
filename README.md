@@ -61,6 +61,8 @@ For a spreadsheet, choose **File → Export Excel (.xlsx)** or **File → Export
 
 Use **Score scale** to set the minimum, maximum and increment, then optionally score individual labels on an interval. In CSV and Excel, a label with any scores gets a score column next to its 0/1 column. A blank score stays blank; zero is a recorded score. Sessions with no scores keep the existing export format.
 
+CSV downloads use UTF-8 with a byte order mark so Excel can recognize Chinese text. CSV adds a visible `[text] ` prefix to formula-like text and to text already starting with that marker. For a protected data cell, strip exactly one leading marker only if decoding outside a spreadsheet. CSV adds numeric suffixes when column names collide. Use Excel (`.xlsx`) for the original text without CSV markers or suffixes added by this protection.
+
 The browser downloads the spreadsheet. On Windows the default folder is `Video Tagger\Exports` in your Windows user folder. Open **File → Choose folder** to change it for both formats. If the selected folder is unavailable, you can retry the original export in another folder or the default folder, or cancel the retry.
 
 ## Run from source
