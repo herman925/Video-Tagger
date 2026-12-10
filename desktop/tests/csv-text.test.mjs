@@ -113,7 +113,7 @@ test('exact scored label owns the plain flag even when a padded scored label sor
   for (const tags of [[exact, padded], [padded, exact]]) {
     const [headers, first, second] = csv(tags, 'r.webm', '00123').split('\n').map(line => line.split(','));
     const index = headers.indexOf('Observation');
-    assert.deepEqual([headers[index + 1], first[index], first[index + 1], second[index]], ['Observation (score) [2]', '1', '0.5', '0']);
+    assert.deepEqual([headers[index + 1], first[index], first[index + 1], second[index]], ['Observation (score)', '1', '0.5', '0']);
   }
 });
 
@@ -124,23 +124,34 @@ test('locale-equal noncolliding display labels retain their original stable orde
   assert.equal(csvHeader, prefix + labels.join(',') + ',Remarks');
 });
 
-test('an imported compatibility-equivalent flag cannot take over generated score data', () => {
-  const tags = [{ ...interval, label: ['Track', 'Ｔｒａｃｋ （ｓｃｏｒｅ）'], scores: { Track: 0.75 } }];
-  const [headers, fields] = csv(tags, 'r.webm', '00123').split('\n').map(line => line.split(','));
-  const track = headers.indexOf('Track');
-  assert.deepEqual([headers[track + 1], fields[track + 1]], ['Track (score)', '0.75']);
-  assert.equal(fields[headers.findIndex(name => name.normalize('NFKC').toLowerCase() === 'track (score)')], '0.75');
-  assert.equal(fields[headers.indexOf('Ｔｒａｃｋ （ｓｃｏｒｅ） [2]')], '1');
-});
-
-test('two canonical normalized-equivalent score labels both get explicit stable aliases', () => {
-  const upper = { ...interval, label: ['Track', 'Track (score)'], scores: { Track: 0.75 } };
-  const lower = { ...interval, start: 2, label: ['track'], scores: { track: 0.25 } };
-  for (const tags of [[upper, lower], [lower, upper]]) {
-    const [headers, first, second] = csv(tags, 'r.webm', '00123').split('\n').map(line => line.split(','));
-    assert.equal(headers.some(name => name.toLowerCase() === 'track (score)'), false);
-    assert.deepEqual([headers[headers.indexOf('Track') + 1], headers[headers.indexOf('track [2]') + 1]], ['Track (score) [2]', 'track (score) [3]']);
-    assert.deepEqual([first[headers.indexOf('Track') + 1], second[headers.indexOf('track [2]') + 1]], ['0.75', '0.25']);
-    assert.equal(first[headers.indexOf('Track (score) [4]')], '1');
-  }
-});
+const collisionCases = [
+  ['forward', 'Track', 'Ｔｒａｃｋ （ｓｃｏｒｅ）', null, 'score'],
+  ['reverse', 'Ｔｒａｃｋ', 'Track (score)', null, 'flag'],
+  ['exact mixed names', 'Track', 'Track (score)', null, null],
+  ['score ties', 'Track', 'Track (score)', 'track', null],
+  ['no stable owner', 'Ｔｒａｃｋ', 'Track （score）', null, null],
+];
+for (const [name, label, flag, secondScore, owner] of collisionCases) {
+  test(`CSV collision: ${name}`, () => {
+    const scored = { ...interval, label: [label], scores: { [label]: 0.75 } };
+    const other = { ...interval, start: 2, label: secondScore ? [flag, secondScore] : [flag],
+      ...(secondScore ? { scores: { [secondScore]: 0.25 } } : {}) };
+    const output = tags => csv(tags, 'r.webm', '00123');
+    const bytes = output([scored, other]);
+    assert.equal(bytes, output([other, scored]));
+    const [headers, first, second] = bytes.split('\n').map(line => line.split(','));
+    const normalized = headers.map(value => value.normalize('NFKC').trim().toLowerCase());
+    assert.equal(new Set(normalized).size, headers.length);
+    const score = headers.indexOf(secondScore ? label + ' [2]' : label) + 1;
+    assert.ok(score > 0);
+    assert.deepEqual([first[score - 1], first[score], second[score - 1], second[score]], ['1', '0.75', '0', '']);
+    const flagColumn = headers.findIndex((value, i) => i !== score && normalized[i].startsWith('track (score)') &&
+      first[i] === '0' && second[i] === '1');
+    assert.ok(flagColumn >= 0);
+    if (secondScore) {
+      const secondFlag = headers.indexOf('track [3]');
+      assert.deepEqual([first[secondFlag], first[secondFlag + 1], second[secondFlag], second[secondFlag + 1]], ['0', '', '1', '0.25']);
+    }
+    assert.equal(normalized.indexOf('track (score)'), owner === 'score' ? score : owner === 'flag' ? flagColumn : -1);
+  });
+}

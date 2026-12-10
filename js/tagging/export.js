@@ -72,23 +72,18 @@ function spreadsheetCsv(tags, videoSource, vid) {
   const aliases = [...names];
   for (const group of groups.values()) {
     if (group.length === 1) continue;
-    const priority = i => {
+    const fixed = group.find(i => !csvColumns[i]);
+    const exactOwners = group.filter(i => {
       const column = csvColumns[i];
-      if (!column) return 0; // Fixed columns never lose their names.
-      const canonical = column.label === column.label.normalize('NFKC').trim();
-      return (column.score ? 1 : 3) + (canonical ? 0 : 1);
-    };
-    const ordered = group.slice().sort((a, b) => priority(a) - priority(b) ||
+      if (!column) return false;
+      const exact = column.score ? `${column.label} (score)` : column.label;
+      return exact === header[i] && exact === exact.normalize('NFKC').trim();
+    });
+    // Reserve fixed names; otherwise keep only a unique normalization-stable
+    // legacy spelling. Flags and scores follow the same rule.
+    const keep = fixed ?? (exactOwners.length === 1 ? exactOwners[0] : undefined);
+    const ordered = group.slice().sort((a, b) => compareCsvIdentity(names[a], names[b]) ||
       compareCsvIdentity(csvColumns[a]?.label ?? '', csvColumns[b]?.label ?? ''));
-    // A score keeps its plain name only if it is the unique score claim and
-    // no flag already claimed the same name before compatibility normalization.
-    const first = ordered[0];
-    const scoreCount = group.filter(i => csvColumns[i]?.score).length;
-    const legacyKey = name => name.trim().toLowerCase();
-    const exactFlagConflict = group.some(i => csvColumns[i] && !csvColumns[i].score &&
-      legacyKey(header[i]) === legacyKey(header[first]));
-    const keep = !csvColumns[first] || scoreCount === 0 || (scoreCount === 1 && !exactFlagConflict)
-      ? first : undefined;
     let suffix = 2;
     for (const i of ordered) {
       if (i === keep) continue;
