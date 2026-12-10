@@ -49,7 +49,7 @@ function initExport() {
 }
 
 function spreadsheetCsv(tags, videoSource, vid) {
-  const { header, rows } = spreadsheetRows(tags, videoSource, vid, legacyCsvTime, true);
+  const { header, rows, rawHeaders } = spreadsheetRows(tags, videoSource, vid, legacyCsvTime, true);
   const escapeCsv = value => `"${value.replace(/"/g, '""')}"`;
   // Quoting a CSV field alone does not prevent spreadsheet formula interpretation.
   // Normalize only for detection; keep the original text after a visible prefix that is not stripped as CSV quoting.
@@ -62,17 +62,31 @@ function spreadsheetCsv(tags, videoSource, vid) {
   const textCell = value => escapeCsv(encode(value));
   const names = header.map(encode);
   const key = name => name.normalize('NFKC').trim().toLowerCase();
-  const reserved = new Set(names.map(key));
   const fixedStart = SPREADSHEET_COLUMNS.recording.length + SPREADSHEET_COLUMNS.languages.length;
   const used = new Set([...names.slice(0, fixedStart), names.at(-1)].map(key));
+  const compareRaw = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+  const preferred = new Map();
+  const rank = i => rawHeaders[i] === header[i] ? 0 : 1;
+  for (let i = fixedStart; i < names.length - 1; i++) {
+    const k = key(names[i]);
+    if (used.has(k)) continue;
+    const previous = preferred.get(k);
+    if (previous === undefined || rank(i) < rank(previous) ||
+        (rank(i) === rank(previous) && compareRaw(rawHeaders[i], rawHeaders[previous]) < 0)) {
+      preferred.set(k, i);
+    }
+  }
+  const reserved = new Set(names.map(key));
+  const nextSuffix = new Map();
   const csvHeader = names.map((base, i) => {
     let name = base;
-    // Keep fixed headers and existing suffix-like names; number only collisions.
-    if (i >= fixedStart && i < names.length - 1) {
-      for (let suffix = 2; used.has(key(name)) || (name !== base && reserved.has(key(name))); suffix++) {
-        name = `${base} [${suffix}]`;
-      }
-      used.add(key(name));
+    const k = key(base);
+    if (i >= fixedStart && i < names.length - 1 && preferred.get(k) !== i) {
+      // One forward-only suffix cursor per normalized base. Never steal an original name.
+      let suffix = nextSuffix.get(k) ?? 2;
+      do { name = `${base.trim()} [${suffix++}]`; } while (reserved.has(key(name)));
+      nextSuffix.set(k, suffix);
+      reserved.add(key(name));
     }
     return needsEncoding(header[i]) || /[,;"\t\r\n]/.test(name) ? escapeCsv(name) : name;
   });
@@ -112,17 +126,22 @@ function spreadsheetRows(tags, videoSource, vid, formatTimestamp, preserveLabelI
     ? intervalScoring.labels(tag.label).map(label => scoredLabels.has(label) || scoredLabels.has(label.trim()) ? label : label.trim())
     : normalizeLabels(tag.label);
   const uniqueTagLabels = new Set(tags.flatMap(exportLabels));
-  const sortedTagLabels = Array.from(uniqueTagLabels).sort((a, b) => preserveLabelIdentity && !scored ? a.trim().localeCompare(b.trim()) : a.localeCompare(b));
-
   const display = label => preserveLabelIdentity && !scoredLabels.has(label) && !scoredLabels.has(label.trim()) ? label.trim() : label;
+  const sortedTagLabels = Array.from(uniqueTagLabels).sort((a, b) =>
+    display(a).localeCompare(display(b)) || (preserveLabelIdentity ? (a < b ? -1 : a > b ? 1 : 0) : 0));
+
   const reserved = new Set([...SPREADSHEET_COLUMNS.recording, ...SPREADSHEET_COLUMNS.languages,
     ...sortedTagLabels.map(display), SPREADSHEET_COLUMNS.remarks].map(name => name.trim().toLowerCase()));
   const scoreHeaders = new Map();
+  const nextScoreSuffix = new Map();
   for (const label of sortedTagLabels) {
     if (!scoredLabels.has(label)) continue;
     const base = `${display(label)} (score)`;
     let name = base;
-    for (let suffix = 2; reserved.has(name.trim().toLowerCase()); suffix++) name = `${base} [${suffix}]`;
+    const baseKey = base.trim().toLowerCase();
+    let suffix = nextScoreSuffix.get(baseKey) ?? 2;
+    while (reserved.has(name.trim().toLowerCase())) name = `${base} [${suffix++}]`;
+    nextScoreSuffix.set(baseKey, suffix);
     reserved.add(name.trim().toLowerCase());
     scoreHeaders.set(label, name);
   }
@@ -152,7 +171,12 @@ function spreadsheetRows(tags, videoSource, vid, formatTimestamp, preserveLabelI
         formatTimestamp(tag.start), formatTimestamp(tag.end),
         ...languagePresence, ...tagPresence, remarks];
     });
-  return { header: headerParts, rows };
+  const rawHeaders = preserveLabelIdentity ? [
+    ...SPREADSHEET_COLUMNS.recording, ...SPREADSHEET_COLUMNS.languages,
+    ...sortedTagLabels.flatMap(label => scoreHeaders.has(label) ? [label, scoreHeaders.get(label)] : [label]),
+    SPREADSHEET_COLUMNS.remarks,
+  ] : undefined;
+  return { header: headerParts, rows, rawHeaders };
 }
 
 function spreadsheetStem(vid) {

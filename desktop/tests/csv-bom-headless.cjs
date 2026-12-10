@@ -53,7 +53,9 @@ async function run(staged, scored) {
 
 (async () => {
   for (const scored of [false, true]) {
-    assert.deepEqual(await run(false, scored), await run(true, scored));
+    const web = await run(false, scored), windows = await run(true, scored);
+    assert.ok(Buffer.isBuffer(web) && Buffer.isBuffer(windows));
+    assert.deepEqual(web, windows);
     console.log(`PASS ${scored ? 'scored' : 'unscored'} Chinese CSV, single UTF-8 BOM and web/staged Windows IPC byte parity`);
   }
 })().catch(error => { console.error(error); process.exitCode = 1; });

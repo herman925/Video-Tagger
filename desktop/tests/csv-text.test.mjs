@@ -75,3 +75,33 @@ test('unscored imported labels retain identities when display names trim to the 
   const pairs = lines.slice(1).map(line => line.split(',').slice(-3, -1).join(','));
   assert.deepEqual(pairs.sort(), ['0,1', '1,0']);
 });
+
+test('ordinary scored CSV sorts by released display names and keeps scores adjacent', () => {
+  const tags = [{ ...interval, label: [' Zebra ', 'Apple'], scores: { Apple: 0.5 } }];
+  assert.equal(csv(tags, 'recording.webm', '00123'),
+    `${prefix}Apple,Apple (score),Zebra,Remarks\n"recording.webm","00123",${row},1,0.5,1,"9999"\n`);
+});
+
+test('exact canonical labels retain their headers regardless of input order', () => {
+  const exact = { ...interval, label: ['Observation'] };
+  const variants = { ...interval, start: 2, label: [' observation ', ' Observation ', 'Observation [2]'] };
+  for (const tags of [[exact, variants], [variants, exact]]) {
+    const [header, first, second] = csv(tags, 'r.webm', '00123').split('\n').map(line => line.split(','));
+    const canonical = header.indexOf('Observation');
+    assert.ok(canonical >= 0);
+    assert.equal(first[canonical], '1');
+    assert.equal(second[canonical], '0');
+    assert.equal(first[header.indexOf('Observation [2]')], '0');
+  }
+  assert.equal(csv([exact, variants], 'r.webm', '00123'), csv([variants, exact], 'r.webm', '00123'));
+});
+
+test('CSV allocates distinct aliases for a group of equivalent imported header names', () => {
+  const label = 'Observations';
+  const variants = Array.from({ length: 80 }, (_, i) => ' '.repeat(i + 1) + label);
+  const tags = [{ ...interval, label: [label, `${label} [2]`, ...variants] }];
+  const [headers, fields] = csv(tags, 'r.webm', '00123').split('\n').map(line => line.split(','));
+  assert.equal(new Set(headers.map(name => name.trim().toLowerCase())).size, headers.length);
+  assert.deepEqual(headers.slice(9, -1).map((_, i) => fields[9 + i]), Array(82).fill('1'));
+  assert.ok(headers.includes(`${label} [82]`));
+});
