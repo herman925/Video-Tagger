@@ -117,9 +117,9 @@ function spreadsheetCsv(tags, videoSource, vid) {
   }
   for (const [k, { name, index }] of numbered) {
     if (index === null || index === undefined || aliases[index] !== undefined || used.has(k)) continue;
-    // Do not change the decision about a plain-name collision, even when
-    // that collision left its original name deliberately unused.
-    if (groups.has(k) && keys[index] !== k) continue;
+    // Existing header groups already assigned their allowed owner above.
+    // If they left a reserved name unused, restoration must leave it unused.
+    if (groups.has(k)) continue;
     assign(index, name);
   }
   for (const group of pending) {

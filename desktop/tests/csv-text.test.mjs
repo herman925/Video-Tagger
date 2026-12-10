@@ -179,3 +179,20 @@ for (const [name, labels, legacyName, before, after] of numberedAliases) {
     assert.deepEqual([first[flag], first[flag + 1], second[flag], second[flag + 1]], ['1', '0.75', '0', '']);
   });
 }
+
+test('legacy numbered restoration cannot bypass a current header ownership decision', () => {
+  const first = { ...interval, label: ['[text] Track [2]', 'Track'], scores: { Track: 0.75 } };
+  const second = { ...interval, start: 2, label: ['［text］ [text] Track [2]'] };
+  const output = tags => csv(tags, 'r.webm', '00123');
+  const bytes = output([first, second]);
+  assert.equal(bytes, output([second, first]));
+  const [head, a, b] = bytes.split('\n').map(line => line.split(','));
+  const key = value => value.replace(/^"|"$/g, '').normalize('NFKC').trim().toLowerCase();
+  assert.ok(!head.some(name => key(name) === '[text] [text] track [2]'));
+  const flags = head.map((name, i) => [key(name), a[i], b[i]])
+    .filter(([name]) => name.startsWith('[text] [text] track [2] ['));
+  assert.deepEqual(flags.map(([, x, y]) => [x, y]).sort(), [['0', '1'], ['1', '0']]);
+  const score = head.indexOf('Track (score)');
+  assert.equal(head[score - 1], 'Track');
+  assert.deepEqual([a[score], b[score]], ['0.75', '']);
+});
