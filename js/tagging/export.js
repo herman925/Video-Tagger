@@ -19,16 +19,7 @@ function initExport() {
     const vid = (window.currentVID || '').trim();
     if (!canExportSpreadsheet(tags, vid)) return;
     console.log('Export process started.'); // Log export start
-    const { header, rows, scored } = spreadsheetRows(tags, videoSource, vid, legacyCsvTime);
-    const escapeCsv = (value) => `"${String(value || '').replace(/"/g, '""')}"`;
-    const csvHeader = scored ? header.map(name => /[,"\r\n]/.test(name) ? escapeCsv(name) : name) : header;
-    let csv = `${csvHeader.join(',')}\n`;
-    for (const [source, id, start, end, startTime, endTime, ...rest] of rows) {
-      // Keep the released CSV bytes, including the legacy double escape in remarks.
-      const remarks = escapeCsv(rest.pop().replace(/"/g, '""'));
-      csv += [escapeCsv(source), escapeCsv(id), start.toFixed(3), end.toFixed(3),
-        startTime, endTime, ...rest, remarks].join(',') + '\n';
-    }
+    const csv = spreadsheetCsv(tags, videoSource, vid);
     // Add UTF-8 BOM for Excel/Unicode compatibility
     const BOM = '\uFEFF';
     const blob = new Blob([BOM + csv], { type: 'text/csv;charset=utf-8;' });
@@ -55,6 +46,26 @@ function initExport() {
 
   const excelBtn = document.getElementById('export-xlsx-btn');
   if (excelBtn) excelBtn.addEventListener('click', exportExcel);
+}
+
+function spreadsheetCsv(tags, videoSource, vid) {
+  const { header, rows } = spreadsheetRows(tags, videoSource, vid, legacyCsvTime);
+  const escapeCsv = value => `"${value.replace(/"/g, '""')}"`;
+  // Quoting a CSV field alone does not prevent spreadsheet formula interpretation.
+  // Normalize only for detection; keep the original text after the apostrophe.
+  const needsTextPrefix = value => /^[\s\p{Cc}\p{Cf}]*[=+@-]/u.test(value.normalize('NFKC')) ||
+    /^[\p{Zs}\p{Cf}]*[\t\r\n]/u.test(value);
+  const textCell = value => escapeCsv(needsTextPrefix(value) ? "'" + value : value);
+  const csvHeader = header.map(name => needsTextPrefix(name) || /[,;"\r\n]/.test(name) ? textCell(name) : name);
+  let csv = `${csvHeader.join(',')}\n`;
+  for (const [source, id, start, end, startTime, endTime, ...rest] of rows) {
+    const note = rest.pop();
+    // Preserve the released double escaping for ordinary remarks only.
+    const remarks = needsTextPrefix(note) ? textCell(note) : escapeCsv(note.replace(/"/g, '""'));
+    csv += [textCell(source), textCell(id), start.toFixed(3), end.toFixed(3),
+      startTime, endTime, ...rest, remarks].join(',') + '\n';
+  }
+  return csv;
 }
 
 function spreadsheetRows(tags, videoSource, vid, formatTimestamp) {
@@ -117,7 +128,7 @@ function spreadsheetRows(tags, videoSource, vid, formatTimestamp) {
         formatTimestamp(tag.start), formatTimestamp(tag.end),
         ...languagePresence, ...tagPresence, remarks];
     });
-  return { header: headerParts, rows, scored };
+  return { header: headerParts, rows };
 }
 
 function spreadsheetStem(vid) {
