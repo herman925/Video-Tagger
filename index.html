@@ -260,6 +260,17 @@
                 <button id="add-interval-btn" type="button" class="btn-primary" disabled>Add Interval</button>
                 <button id="cancel-interval-btn" type="button" class="btn-outline" disabled>Cancel</button>
               </div>
+              <div id="draft-label-scores" class="label-scores" hidden></div>
+              <details id="score-scale" class="score-scale">
+                <summary>Score scale</summary>
+                <form id="score-scale-form">
+                  <label>Minimum <input name="min" inputmode="decimal" autocomplete="off"></label>
+                  <label>Maximum <input name="max" inputmode="decimal" autocomplete="off"></label>
+                  <label>Increment <input name="step" inputmode="decimal" autocomplete="off"></label>
+                  <button class="btn-outline" type="submit">Apply scale</button>
+                </form>
+                <p id="score-scale-status" class="bench-hint" role="status"></p>
+              </details>
             </div>
           </section>
           <section class="bench-panel bench-playback bench-playback-details" aria-label="Timeline and playback tools">
@@ -351,6 +362,7 @@
   <script src="js/core/utils.js"></script>
   <script src="js/tagging/library.js"></script>
   <script src="js/tagging/library-dialog.js"></script>
+  <script src="js/tagging/scoring.js"></script>
   <script src="js/tagging/tag.js"></script>
   <script src="js/tagging/tagsummary.js"></script>
   <script src="js/tagging/xlsx.js"></script>
@@ -466,8 +478,14 @@
         </form>
         <div id="library-starters" hidden>
           <p>Choose a starter pack</p>
-          <button type="button" id="library-general" class="btn-outline">General</button>
-          <button type="button" id="library-legacy" class="btn-outline">Legacy codes</button>
+          <div class="library-starter-options">
+            <button type="button" id="library-general" class="btn-outline">General</button>
+            <button type="button" id="library-class-2008-k3" class="btn-outline" aria-describedby="library-class-note">Original CLASS K–3</button>
+            <button type="button" id="library-class-2e-prek3" class="btn-outline" aria-describedby="library-class-note">CLASS 2nd Edition Pre-K–3rd</button>
+            <button type="button" id="library-legacy" class="btn-outline">Legacy codes</button>
+            <button type="button" id="library-start-blank" class="btn-outline" hidden>Start blank</button>
+          </div>
+          <p id="library-class-note" class="library-starter-note">CLASS labels use draft Traditional Chinese translations for review. These packs do not include scoring guidance.</p>
         </div>
         <p id="library-empty" hidden>No reusable tags yet.</p>
         <button type="button" id="library-empty-starter" class="library-link" data-starters hidden>Load starter tags</button>
@@ -477,6 +495,15 @@
       <div class="modal-footer"><button type="button" class="btn-outline" data-library-close>Done</button></div>
     </div></div>
   </div>
+
+  <dialog id="library-removal" class="tag-library-dialog" aria-labelledby="library-removal-title" aria-describedby="library-removal-description">
+    <div class="modal-header"><h3 id="library-removal-title" dir="auto"></h3></div>
+    <p class="modal-body" id="library-removal-description">Only the reusable tag will be removed. Existing intervals and drafts will keep their labels unchanged.</p>
+    <div class="modal-footer">
+      <button type="button" id="library-cancel-removal" class="btn-outline" autofocus>Cancel</button>
+      <button type="button" id="library-remove" class="btn-outline">Remove permanently</button>
+    </div>
+  </dialog>
 
   <!-- Admin Modal -->
   <div id="admin-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="admin-modal-title" hidden>
@@ -566,7 +593,7 @@
           <div>
             <h4 class="modal-section-title">Selected Tags</h4>
             <div id="existing-tags-list" class="selected-tags-display">
-              <!-- Selected tags summary -->
+              <!-- Selected labels and scores -->
             </div>
           </div>
         </div>

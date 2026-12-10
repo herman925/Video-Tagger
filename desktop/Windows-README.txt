@@ -1,4 +1,4 @@
-Video Tagger 0.1.71 — Windows x64
+Video Tagger 0.2.0 — Windows x64
 ==========================================
 
 Extract the entire ZIP to a folder on your computer before running it.
@@ -62,8 +62,16 @@ Browse tags searches reusable tags and labels from this session. Create saves
 a new label to the local library and immediately selects it in the draft.
 Manage tags lets you add a tag, rename or archive it using its More button,
 and restore it under More > Archived tags. Existing intervals retain their
-original labels. Use More > Load starter tags for General or Legacy codes.
-The library starts empty and persists in the local WebView2 profile.
+original labels. Remove from library permanently removes a reusable tag,
+not the labels or scores in a draft or existing session. Use More > Load
+starter tags for General, Legacy codes, Original CLASS K–3, or CLASS 2nd
+Edition Pre-K–3rd. The Traditional Chinese CLASS labels are working
+translations, not official wording. Choose Start blank to leave an empty
+library unchanged. The library persists in the local WebView2 profile.
+
+Use Score scale to set the minimum, maximum and increment and optionally give
+each selected interval label a score. A score of zero is different from
+a blank score. Exports add score columns only for labels with scores.
 
 More > Import tag pack accepts a UTF-8 JSON file with this structure:
   {"version":1,"tags":["Observation","Response"]}
@@ -93,3 +101,4 @@ Required Notice: Copyright 2026 Herman Chan (https://github.com/herman925/Video-
 Bundled third-party libraries keep their own licences, listed in
 ThirdPartyNotices.txt. Shared WebView2
 is provided separately by Microsoft under Microsoft's terms.
+Source for this version: https://github.com/herman925/Video-Tagger/tree/v0.2.0
