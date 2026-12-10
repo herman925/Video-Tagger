@@ -148,7 +148,79 @@ async function exercise(page, url, staged) {
   assert.equal(await row('Must not be saved').count(), 0);
 }
 
+async function exerciseClassStarters(page, url) {
+  page.setDefaultTimeout(4000);
+  await page.goto(url);
+  await page.locator("#local-video-input").setInputFiles(path.join(__dirname, "fixtures/local-mode.webm"));
+  await page.waitForFunction(() => document.querySelector("video").duration > 0);
+  const picker = page.locator("#add-tag-modal"), manage = page.locator("#manage-tags-modal");
+  const button = (root, name) => root.getByRole("button", {name, exact:true});
+  const state = () => page.evaluate(() => VideoTagger.tagging.library.transaction());
+  await page.locator("#tag-remarks-input").fill("Keep 草稿");
+  await page.locator("#open-add-tag-modal-btn").click();
+  await page.setViewportSize({width:440,height:700});
+  await button(picker, "Load starter tags").click();
+  await page.evaluate(() => VideoTagger.core.i18n.setLocale("zh-Hant"));
+  assert.ok(await button(manage, "原版 CLASS K–3").isVisible());
+  assert.ok(await button(manage, "CLASS 第 2 版 Pre-K–3rd").isVisible());
+  assert.ok(await button(manage, "從空白開始").isVisible());
+  await page.evaluate(() => VideoTagger.core.i18n.setLocale("en"));
+  assert.deepEqual(await state(), {tags: [], archived: [], packs: []});
+  await button(manage, "Start blank").click();
+  await picker.waitFor();
+  assert.ok(await button(picker, "Manage tags").evaluate(el => el === document.activeElement));
+  assert.deepEqual(await state(), {tags: [], archived: [], packs: []});
+  await button(picker, "Load starter tags").click();
+  await button(manage, "Original CLASS K–3").click();
+  await manage.getByRole("status").filter({hasText:/Starter tags loaded/}).waitFor();
+  const original = await state();
+  assert.equal(original.tags.length, 10);
+  assert.ok(original.tags.some(label => label.endsWith("Teacher Sensitivity")));
+  assert.ok(original.tags.some(label => label.includes("重視學生觀點 — Regard for Student Perspectives")));
+  await button(manage, "More").click();
+  await button(manage, "Load starter tags").click();
+  assert.ok(await button(manage, "Original CLASS K–3").isDisabled());
+  assert.ok(await button(manage, "Start blank").isHidden());
+  await button(manage, "CLASS 2nd Edition Pre-K–3rd").click();
+  await manage.getByRole("status").filter({hasText:/Starter tags loaded/}).waitFor();
+  const both = await state();
+  assert.equal(both.tags.length, 20);
+  assert.deepEqual(both.packs, ["class-2008-k3", "class-2e-prek3"]);
+  assert.deepEqual(both.tags.slice(0, 10), original.tags);
+  assert.ok(both.tags.slice(10).some(label => label.endsWith("Educator Sensitivity")));
+  assert.ok(both.tags.slice(10).some(label => label.includes("重視兒童觀點 — Regard for Child Perspectives")));
+  assert.equal(both.tags.filter(label => label.endsWith("Positive Climate")).length, 2);
+  await page.evaluate(async labels => {
+    const lib = VideoTagger.tagging.library;
+    await lib.transaction(state => {
+      lib.archive(state, labels[0]);
+      state.tags.splice(state.tags.indexOf(labels[1]), 1); // Simulate permanent removal without resetting loaded pack history.
+    });
+  }, original.tags);
+  await button(manage, "Done").click();
+  assert.equal(await page.locator("#tag-remarks-input").inputValue(), "Keep 草稿");
+  await page.reload();
+  await page.locator("#local-video-input").setInputFiles(path.join(__dirname, "fixtures/local-mode.webm"));
+  await page.waitForFunction(() => document.querySelector("video").duration > 0);
+  await page.locator("#open-add-tag-modal-btn").click();
+  await button(picker, "Manage tags").click();
+  await button(manage, "More").click();
+  await button(manage, "Load starter tags").click();
+  assert.ok(await button(manage, "Original CLASS K–3").isDisabled());
+  assert.ok(await button(manage, "CLASS 2nd Edition Pre-K–3rd").isDisabled());
+  await button(manage, "Original CLASS K–3").evaluate(el => el.click());
+  await button(manage, "CLASS 2nd Edition Pre-K–3rd").evaluate(el => el.click());
+  const remaining = await state();
+  assert.equal(remaining.tags.length, 18);
+  assert.deepEqual(remaining.archived, [original.tags[0]]);
+  assert.ok(!remaining.tags.includes(original.tags[1]));
+}
+
 (async () => {
+  for (const staged of [false, true]) {
+    await withWorkbench(staged, exerciseClassStarters);
+    console.log("PASS CLASS starters, blank, and one-time loads in " + (staged ? "offline Windows staging" : "web workbench"));
+  }
   for (const [staged, colorScheme] of [[false,'light'], [true,'light'], [true,'dark']]) {
     await withWorkbench(staged, async (page, url) => {
       await page.emulateMedia({colorScheme});

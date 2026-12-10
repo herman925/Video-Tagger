@@ -111,6 +111,7 @@ function initSourceOpener() {
       active = {kind, name, recheck};
     }
     window.currentVideoSource = pendingSession?.source || active.name;
+    window.sessionScoreScale = pendingSession?.scoreScale;
     document.dispatchEvent(new CustomEvent('video-tagger:session-cleared', {detail:{reason:'source-ready'}}));
     window._timelineTags = pendingSession?.tags || [];
     core.resetRecordingId();

@@ -19,9 +19,10 @@ function initExport() {
     const vid = (window.currentVID || '').trim();
     if (!canExportSpreadsheet(tags, vid)) return;
     console.log('Export process started.'); // Log export start
-    const { header, rows } = spreadsheetRows(tags, videoSource, vid, legacyCsvTime);
+    const { header, rows, scored } = spreadsheetRows(tags, videoSource, vid, legacyCsvTime);
     const escapeCsv = (value) => `"${String(value || '').replace(/"/g, '""')}"`;
-    let csv = `${header.join(',')}\n`;
+    const csvHeader = scored ? header.map(name => /[,"\r\n]/.test(name) ? escapeCsv(name) : name) : header;
+    let csv = `${csvHeader.join(',')}\n`;
     for (const [source, id, start, end, startTime, endTime, ...rest] of rows) {
       // Keep the released CSV bytes, including the legacy double escape in remarks.
       const remarks = escapeCsv(rest.pop().replace(/"/g, '""'));
@@ -70,16 +71,31 @@ function spreadsheetRows(tags, videoSource, vid, formatTimestamp) {
     return [];
   };
 
-  const uniqueTagLabels = new Set();
-  tags.forEach(tag => {
-    normalizeLabels(tag.label).forEach(label => uniqueTagLabels.add(label));
-  });
+  const scoredLabels = new Set(tags.flatMap(tag => Object.keys(tag.scores || {})));
+  const scored = scoredLabels.size > 0;
+  // The released normalization is unchanged unless scoring would merge distinct raw labels.
+  const exportLabels = tag => scored
+    ? intervalScoring.labels(tag.label).map(label => scoredLabels.has(label) || scoredLabels.has(label.trim()) ? label : label.trim())
+    : normalizeLabels(tag.label);
+  const uniqueTagLabels = new Set(tags.flatMap(exportLabels));
   const sortedTagLabels = Array.from(uniqueTagLabels).sort((a, b) => a.localeCompare(b));
+
+  const reserved = new Set([...SPREADSHEET_COLUMNS.recording, ...SPREADSHEET_COLUMNS.languages,
+    ...sortedTagLabels, SPREADSHEET_COLUMNS.remarks].map(name => name.trim().toLowerCase()));
+  const scoreHeaders = new Map();
+  for (const label of sortedTagLabels) {
+    if (!scoredLabels.has(label)) continue;
+    const base = `${label} (score)`;
+    let name = base;
+    for (let suffix = 2; reserved.has(name.trim().toLowerCase()); suffix++) name = `${base} [${suffix}]`;
+    reserved.add(name.trim().toLowerCase());
+    scoreHeaders.set(label, name);
+  }
 
   const headerParts = [
     ...SPREADSHEET_COLUMNS.recording,
     ...SPREADSHEET_COLUMNS.languages,
-    ...sortedTagLabels,
+    ...sortedTagLabels.flatMap(label => scoreHeaders.has(label) ? [label, scoreHeaders.get(label)] : [label]),
     SPREADSHEET_COLUMNS.remarks,
   ];
 
@@ -87,8 +103,11 @@ function spreadsheetRows(tags, videoSource, vid, formatTimestamp) {
     .slice()
     .sort((a, b) => a.start - b.start)
     .map(tag => {
-      const labels = normalizeLabels(tag.label);
-      const tagPresence = sortedTagLabels.map(label => labels.includes(label) ? 1 : 0);
+      const labels = new Set(exportLabels(tag));
+      const tagPresence = sortedTagLabels.flatMap(label => {
+        const flag = labels.has(label) ? 1 : 0;
+        return scoreHeaders.has(label) ? [flag, intervalScoring.get(tag.scores, label) ?? ''] : [flag];
+      });
 
       const languages = Array.isArray(tag.languages) ? tag.languages : [];
       const languagePresence = SPREADSHEET_COLUMNS.languages.map(language => languages.includes(language) ? 1 : 0);
@@ -98,7 +117,7 @@ function spreadsheetRows(tags, videoSource, vid, formatTimestamp) {
         formatTimestamp(tag.start), formatTimestamp(tag.end),
         ...languagePresence, ...tagPresence, remarks];
     });
-  return { header: headerParts, rows };
+  return { header: headerParts, rows, scored };
 }
 
 function spreadsheetStem(vid) {

@@ -5,6 +5,34 @@
   const reserved = new Set(['9999', ...SPREADSHEET_COLUMNS.recording,
     ...SPREADSHEET_COLUMNS.languages, SPREADSHEET_COLUMNS.remarks].map(key));
   const general = ['Question', 'Response', 'Transition', 'Follow-up', 'Clarification', 'Encouragement'];
+  // Teachstone: The CLASS System (K–3 age-level chart) and 2nd Edition Crosswalk (Pre-K–Third headings).
+  // These are labels only. Chinese terms are drafts; the edition prefix is part of the saved label.
+  const classStarters = {
+    "class-2008-k3": [
+      "正向課堂氛圍 — Positive Climate",
+      "負向課堂氛圍 — Negative Climate",
+      "教師敏感度 — Teacher Sensitivity",
+      "重視學生觀點 — Regard for Student Perspectives (RSP)",
+      "行為管理 — Behavior Management",
+      "課堂運作效率 — Productivity",
+      "教學活動形式 — Instructional Learning Formats",
+      "概念發展 — Concept Development",
+      "回饋品質 — Quality of Feedback",
+      "語言示範 — Language Modeling",
+    ].map(label => "CLASS 2008 K–3 譯名草稿：" + label),
+    "class-2e-prek3": [
+      "正向課堂氛圍 — Positive Climate",
+      "負向課堂氛圍 — Negative Climate",
+      "教育者敏感度 — Educator Sensitivity",
+      "重視兒童觀點 — Regard for Child Perspectives",
+      "行為管理 — Behavior Management",
+      "課堂運作效率 — Productivity",
+      "教學活動形式 — Instructional Learning Formats",
+      "概念發展 — Concept Development",
+      "回饋品質 — Quality of Feedback",
+      "語言示範 — Language Modeling",
+    ].map(label => "CLASS 2nd Edition Pre-K–3rd 譯名草稿：" + label),
+  };
   const maxBytes = 65536;
   const invalidPack = 'Choose a version 1 tag pack with 1–256 tag names.';
   const duplicate = 'A tag with that name already exists. Choose it from the list.';
@@ -64,6 +92,11 @@
     state.archived.splice(position(state.archived, label), 1);
     state.tags.push(label);
   }
+  function remove(state, label, archived) {
+    // Remove only the chosen library entry; do not change starter pack history.
+    const list = archived ? state.archived : state.tags;
+    list.splice(position(list, label), 1);
+  }
   function create(state, raw, {fromSession = false} = {}) {
     const label = valid(raw, fromSession ? sessionNameProblem : problem);
     if (state.archived.some(value => key(value) === key(label))) throw Error('Restore this tag from Archived tags.');
@@ -108,6 +141,6 @@
     });
   }
 
-  window.VideoTagger.tagging.library = {key, problem, sessionNameProblem, general, empty, maxBytes, parsePack,
-    add, create, rename, archive, restore, transaction};
+  window.VideoTagger.tagging.library = {key, problem, sessionNameProblem, general, classStarters, empty, maxBytes, parsePack,
+    add, create, rename, archive, restore, remove, transaction};
 })();

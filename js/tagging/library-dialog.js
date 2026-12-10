@@ -5,6 +5,7 @@ window.VideoTagger.tagging.initLibraryDialog = function ({snapshot, refresh, cha
   const modal = document.getElementById('manage-tags-modal');
   const form = id('form'), input = id('input'), status = id('status');
   const controls = id('controls');
+  const removal = id('removal');
   let menu, renaming, archived = false, composing = false, view = 0;
   let returnToOrigin = returnToPicker;
   let notifyOrigin, retryOnOpen = false;
@@ -54,6 +55,17 @@ window.VideoTagger.tagging.initLibraryDialog = function ({snapshot, refresh, cha
     button.addEventListener('click', callback);
     return button;
   }
+  function confirmRemoval(label, fromArchive, trigger) {
+    resetTools();
+    // Return focus here on cancellation, not to a button in the now-closed row menu.
+    trigger.focus({preventScroll:true});
+    ui.setText(id('removal-title'), 'Remove “{label}” from the library?', {label});
+    id('remove').onclick = () => {
+      removal.close();
+      apply(state => lib.remove(state, label, fromArchive), 'Tag removed from the library.');
+    };
+    removal.showModal();
+  }
   function render() {
     const state = snapshot();
     const labels = archived ? state.archived : state.tags;
@@ -66,6 +78,10 @@ window.VideoTagger.tagging.initLibraryDialog = function ({snapshot, refresh, cha
     id('empty-starter').hidden = archived || labels.length > 0;
     id('general').disabled = state.packs.includes('general');
     id('legacy').disabled = state.packs.includes('legacy');
+    const focused = document.activeElement;
+    for (const pack of Object.keys(lib.classStarters)) id(pack).disabled = state.packs.includes(pack);
+    id('start-blank').hidden = archived || state.tags.length > 0 || state.archived.length > 0;
+    if (id('starters').contains(focused) && (focused.disabled || focused.hidden)) id('add').focus();
     const list = id('list');
     const remaining = new Set(labels);
     const rows = new Map();
@@ -95,7 +111,11 @@ window.VideoTagger.tagging.initLibraryDialog = function ({snapshot, refresh, cha
     name.textContent = label;
     row.append(name);
     if (archived) {
-      row.append(action('Restore', () => apply(state => lib.restore(state, label), 'Tag restored.')));
+      const actions = document.createElement('div');
+      actions.className = 'library-archived-actions';
+      const remove = action('Remove from library', () => confirmRemoval(label, true, remove));
+      actions.append(action('Restore', () => apply(state => lib.restore(state, label), 'Tag restored.')), remove);
+      row.append(actions);
     } else {
       const panel = document.createElement('div');
       panel.className = 'library-actions';
@@ -104,7 +124,8 @@ window.VideoTagger.tagging.initLibraryDialog = function ({snapshot, refresh, cha
       trigger.className = 'library-row-more';
       ui.setAttr(trigger, 'aria-label', 'More actions for {label}', {label});
       trigger.setAttribute('aria-expanded', 'false');
-      panel.append(action('Rename', () => edit(label)), action('Archive', () => apply(state => lib.archive(state, label), 'Tag archived.')));
+      panel.append(action('Rename', () => edit(label)), action('Archive', () => apply(state => lib.archive(state, label), 'Tag archived.')),
+        action('Remove from library', () => confirmRemoval(label, false, trigger)));
       row.append(trigger, panel);
     }
     return row;
@@ -137,6 +158,7 @@ window.VideoTagger.tagging.initLibraryDialog = function ({snapshot, refresh, cha
   }
   id('add').onclick = () => edit();
   id('cancel').onclick = () => { resetTools(); id('add').focus(); };
+  id('cancel-removal').onclick = () => removal.close();
   input.addEventListener('compositionstart', () => { composing = true; });
   input.addEventListener('compositionend', () => { composing = false; });
   form.onsubmit = event => {
@@ -148,6 +170,10 @@ window.VideoTagger.tagging.initLibraryDialog = function ({snapshot, refresh, cha
   id('more').onclick = event => toggleMenu(event.currentTarget, id('menu'));
   for (const button of modal.querySelectorAll('[data-starters]')) button.onclick = showStarters;
   id('general').onclick = () => apply(state => lib.add(state, lib.general, 'general'), 'Starter tags loaded.');
+  for (const [pack, labels] of Object.entries(lib.classStarters)) {
+    id(pack).onclick = () => apply(state => lib.add(state, labels, pack), 'Starter tags loaded.');
+  }
+  id('start-blank').onclick = close;
   id('legacy').onclick = () => apply((state, labels) => lib.add(state, labels, 'legacy'), 'Starter tags loaded.', async () => {
     const response = await fetch('data/preset_tags.txt');
     if (!response.ok) throw Error('Could not read the bundled tags.');

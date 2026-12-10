@@ -24,7 +24,8 @@ function initSaveLoad() {
         end: tag.end,
         label: tag.label || '9999',
         languages: languages.slice(),
-        remarks: tag.remarks || ''
+        remarks: tag.remarks || '',
+        ...(tag.scores && Object.keys(tag.scores).length ? { scores: tag.scores } : {})
       };
     });
 
@@ -34,7 +35,8 @@ function initSaveLoad() {
     }
     // Loading media or JSON replaces the tags array, even for the same filename.
     const sameSession = () => window._timelineTags === tags && window.currentVideoSource === videoSource;
-    const json = JSON.stringify({ videoSource: videoSource || '', vid, tags: processedTags }, null, 2);
+    const scoreScale = window.sessionScoreScale ?? (processedTags.some(tag => tag.scores) ? intervalScoring.current() : undefined);
+    const json = JSON.stringify({ videoSource: videoSource || '', vid, scoreScale, tags: processedTags }, null, 2);
     const now = new Date();
     const y = String(now.getFullYear());
     const m = String(now.getMonth() + 1).padStart(2, '0');
@@ -118,6 +120,12 @@ function parseSession(text) {
   const vid = data.vid ?? '';
   const source = data.videoSource ?? '';
   if (typeof vid !== 'string' || typeof source !== 'string') throw new Error('Invalid recording details.');
+  let scoreScale;
+  if (Object.hasOwn(data, 'scoreScale')) {
+    if (!intervalScoring.validScale(data.scoreScale)) throw new Error('Invalid score scale.');
+    const { min, max, step } = data.scoreScale;
+    scoreScale = { min, max, step };
+  }
   const tags = data.tags.map(tag => {
     if (!tag || typeof tag !== 'object') throw new Error('Invalid interval.');
     const { start, end } = tag;
@@ -128,10 +136,20 @@ function parseSession(text) {
         !labels.every(value => typeof value === 'string') || typeof remarks !== 'string') {
       throw new Error('Invalid interval.');
     }
+    const scores = tag.scores;
+    if (Object.hasOwn(tag, 'scores')) {
+      const selected = new Set(intervalScoring.labels(label));
+      // An older score may be outside today's scale; never coerce or discard it.
+      if (!scores || typeof scores !== 'object' || Array.isArray(scores) ||
+          Object.entries(scores).some(([label, score]) => !selected.has(label) || !Number.isFinite(score))) {
+        throw new Error('Invalid interval scores.');
+      }
+    }
     return {
+      ...(scores && Object.keys(scores).length ? { scores } : {}),
       start, end, label: label || '9999', remarks,
       languages: Array.isArray(tag.languages) ? tag.languages.filter(l => window.LANGUAGE_OPTIONS.includes(l)) : [],
     };
   });
-  return { source, vid: vid.trim(), tags };
+  return { source, vid: vid.trim(), tags, ...(scoreScale ? { scoreScale } : {}) };
 }

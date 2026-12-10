@@ -133,6 +133,22 @@ html:has(.split-bench.player-active) { scroll-padding-top: 0; }
 .bench-capture .control-section { margin: 0; gap: 4px; }
 .split-bench #tag-remarks-input { display: block; width: 100%; height: 80px; min-height: 36px; resize: vertical; }
 #draft-selected-tags { overflow-wrap: anywhere; color: var(--bench-accent); font-size: 12px; }
+.label-scores, #existing-tags-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.label-scores:not([hidden]) { margin-block: 8px; }
+.label-score { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; max-width: 100%; overflow-wrap: anywhere; }
+.label-score > span:first-child { min-width: 0; }
+.label-score input, .score-scale input { box-sizing: border-box; width: 6em; min-height: 32px; padding: 4px; border: 1px solid var(--bench-edge); border-radius: 6px; background: var(--bench-paper); color: var(--bench-ink); }
+.label-score input[aria-invalid="true"] { border-color: currentColor; }
+.label-score-hint { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.label-score-hint[data-notice] {
+  position: static; inline-size: auto; block-size: auto; flex-basis: 100%; clip-path: none; white-space: normal; font-size: 12px;
+}
+.score-scale { margin-block: 8px; }
+.score-scale summary { cursor: pointer; }
+.score-scale form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-block: 8px; }
+.score-scale label { display: grid; gap: 4px; }
+.score-scale :is(summary, input):focus-visible, .label-score input:focus-visible { outline: 2px solid var(--bench-accent); outline-offset: 2px; }
+
 .split-bench .mark-buttons { display: flex; align-items: center; gap: 8px; margin: 0; }
 .bench-marking .mark-buttons button[aria-keyshortcuts]::after { content: attr(aria-keyshortcuts) / ''; font: 11px var(--bench-mono); border: 1px solid currentColor; border-radius: 3px; padding-inline: 4px; margin-left: 6px; }
 #bench-mark-status { margin-top: 6px; }
@@ -179,6 +195,10 @@ html:has(.split-bench.player-active) { scroll-padding-top: 0; }
 /* Both views keep Review below the same mounted capture workspace. */
 @media (min-width: 891px) and (min-height: 651px) {
   .split-bench[data-layout=focus] #player-panel { grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); }
+  /* When the picture is absent, don't let a taller editor stretch its empty grid row. */
+  .split-bench.local-media-active.audio-mode-active:not(.youtube-mode) #player-panel {
+    grid-template-areas: "transport editor" "marks editor" "tools editor";
+  }
 }
 /* Review rows become cards when their container is narrow. */
 @container review (max-width: 580px) {

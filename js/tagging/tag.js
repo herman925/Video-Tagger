@@ -12,10 +12,7 @@ const pickerCollator = new Intl.Collator("zh-Hant-u-co-stroke", { numeric: true,
 function comparePickerLabels(a, b) {
   return pickerCollator.compare(a, b) || (a < b ? -1 : a > b ? 1 : 0);
 }
-function storedLabels(value) {
-  const labels = Array.isArray(value) ? value : (typeof value === "string" ? value.split(";") : []);
-  return labels.filter(label => typeof label === "string" && label.trim() && label.trim() !== "9999");
-}
+const storedLabels = intervalScoring.labels;
 
 function initTags() {
   const tagListBody = document.getElementById('tag-list-body');
@@ -102,6 +99,11 @@ function initTags() {
   }
   
   let draftLabels = [];
+  const draftScores = intervalScoring.editor(document.getElementById('draft-label-scores'));
+  const scaleChanged = intervalScoring.scaleControls(() => {
+    draftScores.refresh();
+    editingScores.refresh();
+  });
   let draftGeneration = 0;
   let library = lib.empty();
   let pickerSession = window._timelineTags;
@@ -358,7 +360,11 @@ function initTags() {
     return reset;
   }
 
-  document.addEventListener('video-tagger:session-cleared', () => resetDraft());
+  document.addEventListener('video-tagger:session-cleared', () => {
+    scaleChanged();
+    if (tagLabelModal && !tagLabelModal.hidden) closeTagLabelModal();
+    resetDraft();
+  });
 
   function getCurrentTime() {
     if (!recordingClockAvailable()) return NaN;
@@ -452,6 +458,7 @@ function initTags() {
 
   // Tag Label Modal
   let editingLabels = new Set();
+  const editingScores = intervalScoring.editor(existingTagsList);
   const resetEditCustomTag = customTagForm("edit", () => editingLabels, label => {
     editingLabels.add(label);
     populateTagLabelOptions();
@@ -462,6 +469,7 @@ function initTags() {
     if (!tag || !tagLabelModal) return;
     editingTagIndex = index;
     editingLabels = new Set(storedLabels(tag.label));
+    editingScores.reset(tag.scores);
     resetEditCustomTag();
     populateTagLabelOptions();
     tagLabelModal.hidden = false;
@@ -472,28 +480,18 @@ function initTags() {
     } catch (error) { tagError(document.getElementById('edit-custom-tag-status'), error); }
   }
 
-  function renderSelectedTagsPreview() {
-    if (!existingTagsList) return;
-    existingTagsList.replaceChildren(...Array.from(editingLabels, label => {
-      const pill = document.createElement("span");
-      pill.className = "preset-tag-pill active";
-      pill.textContent = label;
-      pill.dir = "auto";
-      return pill;
-    }));
-  }
-
   function populateTagLabelOptions() {
     renderPicker(tagLabelOptionsList, editingLabels, (label, active) => {
       if (active) editingLabels.add(label);
       else editingLabels.delete(label);
-      renderSelectedTagsPreview();
+      editingScores.render(editingLabels);
     });
-    renderSelectedTagsPreview();
+    editingScores.render(editingLabels);
   }
 
   function closeTagLabelModal() {
     if (tagLabelModal) tagLabelModal.hidden = true;
+    editingScores.reset();
     editingTagIndex = null;
     restoreRowFocus(".bench-tag-label");
   }
@@ -502,6 +500,11 @@ function initTags() {
     tagLabelSaveBtn.addEventListener("click", () => {
       const tag = window._timelineTags[editingTagIndex];
       if (!tag) return closeTagLabelModal();
+      const scores = editingScores.commit(editingLabels);
+      if (!scores) return;
+      const before = Object.entries(tag.scores || {});
+      const scoresChanged = before.length !== Object.keys(scores).length ||
+        before.some(([label, value]) => intervalScoring.get(scores, label) !== value);
       const previous = new Set(storedLabels(tag.label));
       const added = [...editingLabels].filter(label => !previous.has(label));
       const removed = [...previous].filter(label => !editingLabels.has(label));
@@ -514,6 +517,10 @@ function initTags() {
         else if (!previous.size) tag.label = added.length === 1 ? added[0] : added;
         else if (scalar && tag.label.includes(";")) tag.label = labels.join(";");
         else tag.label = Array.isArray(tag.label) || labels.length > 1 ? labels : labels[0];
+      }
+      if (added.length || removed.length || scoresChanged) {
+        if (Object.keys(scores).length) tag.scores = scores;
+        else delete tag.scores;
         window.markDirty();
         renderTagList();
         window.updateTimelineMarkers(window._timelineTags);
@@ -586,6 +593,7 @@ function initTags() {
     if (pickerSession !== window._timelineTags) {
       pickerSession = window._timelineTags;
       draftLabels = [];
+      draftScores.reset();
       updateAddTagsButtonText();
     }
     renderInlineTags();
@@ -627,7 +635,10 @@ function initTags() {
       timeCell.append(times);
 
       const labels = (Array.isArray(tag.label) ? tag.label : [tag.label]).filter(label => label && label !== '9999');
-      const labelText = labels.join(', ') || ui.message('No labels');
+      const labelText = (tag.scores ? storedLabels(tag.label).map(label => {
+        const score = intervalScoring.get(tag.scores, label);
+        return score === undefined ? label : ui.message('{label} (score: {score})', { label, score });
+      }) : labels).join(', ') || ui.message('No labels');
       const editTag = rowButton(labelText, ui.message('Edit tags for interval {number}: {labels}', { number: index + 1, labels: labelText }),
         () => { returnToRow = index; openTagLabelModal(window._timelineTags.indexOf(tag)); }, 'bench-tag-label');
       const languageText = tag.languages?.map(language => ui.message(language)).join(', ') || ui.message('No languages');
@@ -687,6 +698,7 @@ function initTags() {
     tagInProgress = null;
     window.removeStartDotFromTimeline?.();
     draftLabels = [];
+    draftScores.reset();
     setSessionLanguages([]);
     updateAddTagsButtonText();
     renderInlineTags();
@@ -761,10 +773,13 @@ function initTags() {
 
   addIntervalBtn.addEventListener('click', event => {
     if (tagInProgress?.end == null) return;
+    const scores = draftScores.commit(draftLabels);
+    if (!scores) return;
     const moveFocus = moveFocusAfterMark(event, addIntervalBtn);
     window._timelineTags.push({
       ...tagInProgress,
       label: draftLabels.length ? [...draftLabels] : ['9999'],
+      ...(Object.keys(scores).length ? { scores } : {}),
       languages: window.getSessionLanguages(),
       remarks: remarksInput?.value.trim() || '',
     });
@@ -810,6 +825,7 @@ function initTags() {
 
 
   function updateAddTagsButtonText() {
+    draftScores.render(draftLabels);
     if (!openAddTagModalBtn) return;
     const preview = document.getElementById('draft-selected-tags');
     if (preview) {

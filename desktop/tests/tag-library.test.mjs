@@ -43,3 +43,26 @@ test('renaming, archiving and recovery respect normalized names and one-time pac
   lib.restore(state, 'Response');
   assert.deepEqual(Array.from(state.tags), ['Prompt', 'Response']);
 });
+
+test('removal only affects the chosen active or archived entry and permits explicit JSON reimport', () => {
+  const lib = library(), state = lib.empty();
+  const team = lib.parsePack('{"version":1,"tags":["Team active","Team archived","Team kept"]}');
+  lib.add(state, ['Question'], 'general');
+  lib.add(state, ['Legacy'], 'legacy');
+  lib.create(state, 'Personal');
+  lib.add(state, team);
+  lib.archive(state, 'Team archived');
+  lib.archive(state, 'Team kept');
+  assert.throws(() => lib.remove(state, 'Team archived', false), /changed/);
+  lib.remove(state, 'Team active', false);
+  lib.remove(state, 'Team archived', true);
+  lib.remove(state, 'Personal', false);
+  lib.remove(state, 'Question', false);
+  assert.deepEqual(Array.from(state.tags), ['Legacy']);
+  assert.deepEqual(Array.from(state.archived), ['Team kept']);
+  assert.deepEqual(Array.from(state.packs), ['general', 'legacy']);
+  lib.add(state, ['Question'], 'general');
+  lib.add(state, team);
+  assert.deepEqual(Array.from(state.tags), ['Legacy', 'Team active', 'Team archived']);
+  assert.deepEqual(Array.from(state.archived), ['Team kept']);
+});
