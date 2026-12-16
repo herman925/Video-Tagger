@@ -14,6 +14,8 @@ Video Tagger lets you mark segments in video or audio recordings and add tags, s
 
 Both Windows versions require the [Microsoft Edge WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). They are unsigned, so Windows SmartScreen or your organization's policy may warn or block them. Follow your organization's rules and don't turn off protection to run the app.
 
+![Video Tagger opener screen showing local media dropzone, YouTube URL loader, and recent JSON sessions](docs/screenshots/01-opener.png)
+
 ## Tag and score a recording
 
 1. Select **Choose local file** for video or audio, or paste a link to a single embeddable YouTube video and select **Open YouTube**. YouTube needs internet access. The **Recording ID** starts with the local filename without its last extension, or the YouTube video ID. You can edit it.
@@ -21,9 +23,15 @@ Both Windows versions require the [Microsoft Edge WebView2 Evergreen Runtime](ht
 3. To score a tag, open **Score scale** in the interval editor and set the minimum, maximum, and increment. Enter an optional score next to each selected tag. The same tag can have different scores on different intervals. A blank means no score; zero counts as a score when the scale allows it. Changing the scale doesn't alter existing scores.
 4. Choose **Add Interval** to keep the segment. **Cancel** clears just the draft. In **Tag list**, select a timestamp to seek or select a row's tags, languages, or remarks to edit them. **Tag summary** shows counts by label.
 
+![Video Tagger workbench in video mode with timeline intervals, 1-to-7 score scale, language pills, remarks, and tag list](docs/screenshots/02-workbench-tagging-scoring.png)
+
 **View → Focus view** gives the player more room without losing your edits. **View** also offers light and dark themes and remembers your interface language (English, 繁體中文, or 简体中文). Open **Help → Keyboard Shortcuts** or press `?` in the workbench for shortcuts.
 
 Local media starts with the picture hidden. For a file with a video track, **Switch to Video Mode** shows it and **Switch to Audio Mode** hides it without reloading. YouTube stays in video mode. On Windows, use the YouTube frame for play/pause, volume, mute, and speed. Keep the whole frame visible and use Video Tagger's marking buttons or move focus back to the workbench to use shortcuts. After seeking, wait for the player to confirm the position before marking. See the [workflow and keyboard guide](requirements.md) for details.
+
+| Focus view | Dark theme + Audio mode |
+|---|---|
+| ![Video Tagger Focus view with expanded video player](docs/screenshots/05-focus-view.png) | ![Video Tagger Dark theme in audio-only mode](docs/screenshots/06-dark-audio-mode.png) |
 
 ## Manage reusable tags
 
@@ -34,6 +42,8 @@ A fresh library is empty. In **Manage tags → More → Load starter tags**, cho
 - **General** contains common labels such as Question and Response. **Legacy codes** contains the bundled research codes.
 
 The CLASS packs are separate, even where dimension names match. They pair English labels with **draft Traditional Chinese translations**, not official wording. They do not include scoring guidance.
+
+![Video Tagger Manage tags dialog showing starter packs and reusable CLASS tags](docs/screenshots/03-manage-tags.png)
 
 Use **Manage tags** to add, rename, or archive reusable tags. Restore an archived tag from **More → Archived tags**. To permanently remove a tag from the library, choose **Remove from library** and confirm. This does not change the labels or scores in drafts or existing intervals. Importing a tag pack can add a removed tag again, but it won't restore an archived tag. The library is stored in your current browser or Windows app profile.
 
@@ -48,6 +58,12 @@ To resume, choose **Browse session (.json)…** on the opening screen or **File 
 If you open another recording or session with unsaved edits or a draft, Video Tagger asks before replacing them once the new source is ready. Canceling, declining, or failing to open the replacement keeps your current work. Save before reloading or closing; there is no autosave or crash recovery.
 
 Choose **File → Export Excel (.xlsx)** or **File → Export CSV**. Both require a Recording ID and at least one added interval. Each row contains the source, ID, start and end times, language and tag presence (`0` or `1`), and remarks. Empty remarks export as `9999`. A tag with any scores gets a score column next to its presence column in both formats. Blank scores and recorded zeros stay distinct. If there are no scores, the export keeps the original column layout.
+
+![Video Tagger Tag summary table with the File menu open for saving JSON sessions and exporting CSV or Excel spreadsheets](docs/screenshots/04-summary-and-export.png)
+
+![Exported Video Tagger Excel worksheet showing recording metadata, binary language and tag flags, per-tag scores, and remarks across 24 columns](docs/screenshots/07-exported-dataset.png)
+
+*Screenshots use synthetic classroom observation data.*
 
 CSV uses UTF-8 with a byte order mark so Excel can recognize Traditional and Simplified Chinese. CSV prefixes formula-like text (and text already starting with the marker) with `[text] ` and adds suffixes to distinguish colliding headings. Use `.xlsx` if you want the original text without those CSV changes.
 
